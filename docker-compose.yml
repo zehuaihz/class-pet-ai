@@ -57,10 +57,10 @@ services:
       # sets it to the container id — which makes the container's own
       # 127.0.0.1 (and therefore the healthcheck below) refuse connections.
       HOSTNAME: "0.0.0.0"
-    # Served directly on the host IP until a reverse proxy fronts it. Once TLS
-    # terminates on this host, change this to "127.0.0.1:3000:3000".
+    # TLS now terminates on npm (8443) which reaches this container over the
+    # compose network by service name, so the host port stays private.
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -77,6 +77,24 @@ services:
       retries: 3
       start_period: 40s
 
+  # Reverse proxy with web UI. TLS terminates here (custom certificate
+  # provisioned via acme.sh DNS-01 and imported as a Custom Certificate —
+  # NPM's built-in Let's Encrypt cannot HTTP-01 behind the recordal wall and
+  # DuckDNS is not among its DNS providers).
+  # Admin UI is host-only: reach it through an SSH tunnel (port 8181).
+  npm:
+    image: jc21/nginx-proxy-manager:latest
+    restart: unless-stopped
+    ports:
+      - "8443:443"
+      - "127.0.0.1:8181:81"
+    volumes:
+      - npm_data:/data
+      - npm_letsencrypt:/etc/letsencrypt
+    depends_on:
+      web:
+        condition: service_healthy
+
   # AI jobs are claimed from PostgreSQL by this poller; without it every AiJob
   # stays PENDING forever.
   worker:
@@ -91,3 +109,5 @@ services:
 
 volumes:
   postgres_data:
+  npm_data:
+  npm_letsencrypt:
