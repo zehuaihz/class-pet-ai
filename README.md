@@ -335,6 +335,17 @@ docker compose exec postgres psql -U postgres class_pet_ai \
 
 注意 `psql` 元命令 `\dt` 的 pattern 含大写字母时匹配不可靠，查带引号大写表名请用 `\dt "StudentComment"` 或直接 `select`。
 
+### HTTPS 入口（Caddy + DuckDNS，免购域名）
+
+`docker-compose.yml` 内置 `caddy` 服务（[deploy/caddy-duckdns.Dockerfile](deploy/caddy-duckdns.Dockerfile) 构建带 duckdns 插件的镜像）：DNS-01 自动签发并续期 Let's Encrypt 证书，对外 `https://<子域>.duckdns.org:8443`，反代到 compose 网络内的 `web:3000`；`web` 端口因此只绑定 `127.0.0.1`。服务器 `.env` 需配置：
+
+```bash
+DUCKDNS_DOMAIN="classpet.duckdns.org"   # duckdns.org 创建的子域
+DUCKDNS_TOKEN="..."                     # 页面上的 token
+```
+
+随后 `docker compose up -d --build` 并在安全组放行 `TCP:8443`。证书续期全自动（`caddy_data` 卷持久化 ACME 状态，勿删）。端口带 `:8443` 尾巴是未备案域名 + 国内服务器 + 免费域名组合的已知边界，如实告知使用者。
+
 ### Vercel + 托管 PostgreSQL
 
 可作为 MVP、演示或内部试用的目标架构；当前安全和运维缺口未补齐前，不应直接用于真实学生数据的试点。配置 `DATABASE_URL`、`SESSION_SECRET` 以及教师账号变量后构建：

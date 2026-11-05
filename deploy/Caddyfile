@@ -1,0 +1,26 @@
+# Caddy 反向代理 + 自动 HTTPS（DuckDNS DNS-01）
+#
+# 变量来自 compose 注入（服务器 .env 配置）：
+#   DUCKDNS_DOMAIN  例如 classpet.duckdns.org
+#   DUCKDNS_TOKEN   duckdns.org 页面的 token
+#
+# 证书由 Caddy 自动签发并自动续期（到期前重签 + 热重载），零维护。
+# caddy_data volume 必须持久化：里面存着 ACME 账号与证书状态，
+# 丢了会导致频繁重签并触发 Let's Encrypt 频率限制。
+
+{
+	# DNS-01 验证不需要开放 80；关掉 http->https 自动跳转监听提示
+	auto_https disable_redirects
+}
+
+{$DUCKDNS_DOMAIN} {
+	tls {
+		dns duckdns {$DUCKDNS_TOKEN}
+	}
+	reverse_proxy web:3000
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+}

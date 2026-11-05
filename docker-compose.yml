@@ -77,20 +77,27 @@ services:
       retries: 3
       start_period: 40s
 
-  # Reverse proxy with web UI. TLS terminates here (custom certificate
-  # provisioned via acme.sh DNS-01 and imported as a Custom Certificate —
-  # NPM's built-in Let's Encrypt cannot HTTP-01 behind the recordal wall and
-  # DuckDNS is not among its DNS providers).
-  # Admin UI is host-only: reach it through an SSH tunnel (port 8181).
-  npm:
-    image: jc21/nginx-proxy-manager:latest
+  # Reverse proxy + automatic HTTPS. Caddy handles DNS-01 against DuckDNS
+  # natively (built with the duckdns plugin, see deploy/caddy-duckdns.Dockerfile):
+  # certificates are issued and renewed automatically — no acme.sh, no manual
+  # import, unlike NPM whose built-in Let's Encrypt cannot work here (HTTP-01
+  # is blocked by the recordal wall and DuckDNS is not among its DNS providers).
+  # caddy_data must persist (ACME account + cert state) or re-issue storms
+  # will hit Let's Encrypt rate limits.
+  caddy:
+    build:
+      context: deploy
+      dockerfile: caddy-duckdns.Dockerfile
     restart: unless-stopped
     ports:
       - "8443:443"
-      - "127.0.0.1:8181:81"
+    environment:
+      DUCKDNS_DOMAIN: ${DUCKDNS_DOMAIN:?set DUCKDNS_DOMAIN in .env, e.g. classpet.duckdns.org}
+      DUCKDNS_TOKEN: ${DUCKDNS_TOKEN:?set DUCKDNS_TOKEN in .env (from duckdns.org)}
     volumes:
-      - npm_data:/data
-      - npm_letsencrypt:/etc/letsencrypt
+      - caddy_data:/data
+      - caddy_config:/config
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
     depends_on:
       web:
         condition: service_healthy
@@ -109,5 +116,5 @@ services:
 
 volumes:
   postgres_data:
-  npm_data:
-  npm_letsencrypt:
+  caddy_data:
+  caddy_config:
