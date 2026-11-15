@@ -335,16 +335,18 @@ docker compose exec postgres psql -U postgres class_pet_ai \
 
 注意 `psql` 元命令 `\dt` 的 pattern 含大写字母时匹配不可靠，查带引号大写表名请用 `\dt "StudentComment"` 或直接 `select`。
 
-### HTTPS 入口（Caddy + DuckDNS，免购域名）
+### HTTPS 入口（Tailscale 私有隧道）
 
-`docker-compose.yml` 内置 `caddy` 服务（[deploy/caddy-duckdns.Dockerfile](deploy/caddy-duckdns.Dockerfile) 构建带 duckdns 插件的镜像）：DNS-01 自动签发并续期 Let's Encrypt 证书，对外 `https://<子域>.duckdns.org:8443`，反代到 compose 网络内的 `web:3000`；`web` 端口因此只绑定 `127.0.0.1`。服务器 `.env` 需配置：
+`docker-compose.yml` 内置 `tailscale` 服务（配置见 [deploy/tailscale-serve.json](deploy/tailscale-serve.json)）：基于 WireGuard 的私有网络入口，机器获得免费的 `classpet.<tailnet>.ts.net` 域名与自动签发续期的 Let's Encrypt 证书（标准 443，无端口尾巴）。访问者需安装 Tailscale 客户端并被分享节点权限——服务器因此**无任何公网入口**，无备案问题，`duckdns.org` 等免费域名服务在国内 HTTP 被墙的问题也不适用。
+
+服务器 `.env` 配置一次性 key（管理台 Settings → Keys 生成）后启动：
 
 ```bash
-DUCKDNS_DOMAIN="classpet.duckdns.org"   # duckdns.org 创建的子域
-DUCKDNS_TOKEN="..."                     # 页面上的 token
+TS_AUTHKEY="tskey-auth-..."   # 首次加入 tailnet 用，之后登录态持久化在 tailscale_state 卷
+docker compose up -d
 ```
 
-随后 `docker compose up -d --build` 并在安全组放行 `TCP:8443`。证书续期全自动（`caddy_data` 卷持久化 ACME 状态，勿删）。端口带 `:8443` 尾巴是未备案域名 + 国内服务器 + 免费域名组合的已知边界，如实告知使用者。
+老师接入：安装 Tailscale 客户端 → 登录自己的免费账号 → 管理员在 Machines 页把 `classpet` 机器 Share 给老师邮箱 → 老师接受邀请后访问 `https://classpet.<tailnet>.ts.net`。若需要校外任意设备免客户端访问，免费域名 + 国内服务器组合无可靠方案，需购买域名并备案。
 
 ### Vercel + 托管 PostgreSQL
 

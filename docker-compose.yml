@@ -77,27 +77,27 @@ services:
       retries: 3
       start_period: 40s
 
-  # Reverse proxy + automatic HTTPS. Caddy handles DNS-01 against DuckDNS
-  # natively (built with the duckdns plugin, see deploy/caddy-duckdns.Dockerfile):
-  # certificates are issued and renewed automatically — no acme.sh, no manual
-  # import, unlike NPM whose built-in Let's Encrypt cannot work here (HTTP-01
-  # is blocked by the recordal wall and DuckDNS is not among its DNS providers).
-  # caddy_data must persist (ACME account + cert state) or re-issue storms
-  # will hit Let's Encrypt rate limits.
-  caddy:
-    build:
-      context: deploy
-      dockerfile: caddy-duckdns.Dockerfile
-    restart: unless-stopped
-    ports:
-      - "8443:443"
+  # Tailscale: private HTTPS entrypoint over WireGuard — no public ports, no
+  # recordal (ICP filing) concerns, no external DNS service dependency (DuckDNS
+  # is HTTP-blocked in CN, measured). The machine gets a free
+  # <hostname>.<tailnet>.ts.net domain with automatic Let's Encrypt
+  # certificates; teachers install the Tailscale client once and are granted
+  # access via node sharing. tailscale_state persists the login — do not
+  # delete it or the node must re-authenticate.
+  tailscale:
+    image: tailscale/tailscale:latest
+    hostname: classpet
     environment:
-      DUCKDNS_DOMAIN: ${DUCKDNS_DOMAIN:?set DUCKDNS_DOMAIN in .env, e.g. classpet.duckdns.org}
-      DUCKDNS_TOKEN: ${DUCKDNS_TOKEN:?set DUCKDNS_TOKEN in .env (from duckdns.org)}
+      TS_AUTHKEY: ${TS_AUTHKEY:?generate one in the tailscale.com admin console}
+      TS_SERVE_CONFIG: /serve.json
+    cap_add:
+      - net_admin
+    devices:
+      - /dev/net/tun:/dev/net/tun
     volumes:
-      - caddy_data:/data
-      - caddy_config:/config
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - tailscale_state:/var/lib/tailscale
+      - ./deploy/tailscale-serve.json:/serve.json:ro
+    restart: unless-stopped
     depends_on:
       web:
         condition: service_healthy
@@ -116,5 +116,4 @@ services:
 
 volumes:
   postgres_data:
-  caddy_data:
-  caddy_config:
+  tailscale_state:
