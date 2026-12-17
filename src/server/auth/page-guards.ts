@@ -25,7 +25,9 @@ export async function requireTeacherPage() {
 
 export async function requireStudentPage() {
   const user = await requireRolePage([UserRole.STUDENT])
-  if (!user.studentId) redirect(FORBIDDEN_PATH)
+  // Same rule as the API guard (requireStudent): a soft-deleted or suspended student gets the
+  // forbidden page instead of a shell whose every data request fails with 403.
+  if (!user.studentId || user.studentStatus !== "ACTIVE") redirect(FORBIDDEN_PATH)
   return user as CurrentUser & { studentId: string }
 }
 

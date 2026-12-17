@@ -11,9 +11,11 @@ export async function GET() {
     })
     if (!student) return jsonOk({ student: null })
 
-    // zoo 体系：学生个人成长宠物取代旧"班级宠物"。
+    // zoo 体系：学生个人成长宠物取代旧"班级宠物"。毕业的宠物也要展示（优先成长中的那只），
+    // 否则学生会在宠物毕业后看到"没有宠物"。
     const pet = await prisma.studentPet.findFirst({
-      where: { studentId: student.id, status: "GROWING" },
+      where: { studentId: student.id, status: { in: ["GROWING", "GRADUATED"] } },
+      orderBy: [{ status: "desc" }, { createdAt: "desc" }], // "GROWING" sorts after "GRADUATED"
       select: { name: true, level: true },
     })
 

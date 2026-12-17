@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server"
+import { boundedOptionalString, boundedString } from "@/server/utils/validation"
 import { requireTeacher } from "@/server/auth/session"
 import { prisma } from "@/server/db/prisma"
 import { assertGroupBelongsToClassroom, assertTeacherOwnsClassroom } from "@/server/services/classroom.service"
@@ -49,7 +50,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ cl
     await assertTeacherOwnsClassroom(teacher.teacherProfileId, classroomId)
 
     const body = await request.json()
-    const name = String(body.name ?? "").trim()
+    const name = boundedString(body.name, "name")
     if (!name) throw new AppError("VALIDATION_ERROR", "student name required", 422)
     if (body.groupId) await assertGroupBelongsToClassroom(String(body.groupId), classroomId)
 
@@ -57,9 +58,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ cl
       data: {
         classroomId,
         name,
-        studentNo: body.studentNo ?? null,
+        studentNo: boundedOptionalString(body.studentNo, "studentNo") ?? null,
         groupId: body.groupId ?? null,
-        avatarUrl: body.avatarUrl ?? null,
+        avatarUrl: boundedOptionalString(body.avatarUrl, "avatarUrl") ?? null,
       },
     })
 

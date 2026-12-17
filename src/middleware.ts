@@ -1,9 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server"
 import { checkRateLimit } from "@/server/security/rate-limit.service"
+import { clientIpFromHeaders } from "@/server/security/client-ip"
 
 const DEFAULT_LOGIN_RATE_LIMIT = 5
 const MAX_LOGIN_RATE_LIMIT = 1_000
 const LOGIN_RATE_WINDOW_MS = 15 * 60_000
+// Paid AI calls are throttled per client so one account cannot run up unbounded provider spend.
+const AI_DRAFT_RATE_LIMIT = 30
 
 /**
  * Fails closed: an unset, non-numeric, or absurd `LOGIN_RATE_LIMIT_MAX` falls
@@ -16,46 +19,41 @@ function loginRateLimit(): number {
   return Math.min(parsed, MAX_LOGIN_RATE_LIMIT)
 }
 
-/**
- * `X-Forwarded-For` is client-controlled unless a trusted proxy overwrites it,
- * so the leftmost entry cannot be trusted. Prefer a platform-provided header
- * and otherwise take the rightmost hop (the one the closest proxy appended).
- */
 function clientIp(request: NextRequest): string {
-  const platformIp = request.headers.get("x-real-ip")?.trim()
-  if (platformIp) return platformIp
-
-  const forwarded = request.headers.get("x-forwarded-for")
-  if (forwarded) {
-    const hops = forwarded.split(",").map((hop) => hop.trim()).filter(Boolean)
-    if (hops.length > 0) return hops[hops.length - 1]
-  }
-
-  return "unknown"
+  return clientIpFromHeaders((name) => request.headers.get(name))
 }
 
-function tooManyAttempts() {
+function tooManyAttempts(retryAfterMs: number) {
   return NextResponse.json(
-    { success: false, error: { code: "RATE_LIMIT", message: "Too many login attempts" } },
-    { status: 429 },
+    // Standard error envelope (data/meta null) plus the wait time so clients can tell the user.
+    { success: false, data: null, error: { code: "RATE_LIMIT", message: "Too many login attempts" }, meta: null },
+    { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil(retryAfterMs / 1000))) } },
   )
 }
 
 export async function middleware(request: NextRequest) {
   const path = request.nextUrl.pathname
+  if (path === "/api/v1/ai/comment-draft" && request.method === "POST") {
+    const ai = checkRateLimit(`ai:draft:${clientIp(request)}`, AI_DRAFT_RATE_LIMIT, LOGIN_RATE_WINDOW_MS)
+    if (!ai.allowed) return tooManyAttempts(ai.retryAfterMs)
+    return NextResponse.next()
+  }
   if (path !== "/api/v1/auth/login" || request.method !== "POST") return NextResponse.next()
 
   const limit = loginRateLimit()
   const ipResult = checkRateLimit(`login:ip:${clientIp(request)}`, limit, LOGIN_RATE_WINDOW_MS)
-  if (!ipResult.allowed) return tooManyAttempts()
+  if (!ipResult.allowed) return tooManyAttempts(ipResult.retryAfterMs)
 
-  // A per-account bucket keeps IP rotation from granting unlimited guesses
-  // against a single account. The identifier is hashed so the in-memory key
-  // never holds a raw email or phone number.
+  // A per-account ceiling keeps IP rotation from granting unlimited guesses against a
+  // single account. It is deliberately loose (10x the per-IP limit): middleware cannot see
+  // the authentication outcome, so a tight per-account limit here would let anyone lock a
+  // known account out by sending wrong passwords for it. Fine-grained back-off on failed
+  // attempts lives in the login route, which does know the outcome.
+  // The identifier is hashed so the in-memory key never holds a raw email or phone number.
   const identifier = await readIdentifier(request)
   if (identifier) {
-    const identifierResult = checkRateLimit(`login:id:${identifier}`, limit, LOGIN_RATE_WINDOW_MS)
-    if (!identifierResult.allowed) return tooManyAttempts()
+    const identifierResult = checkRateLimit(`login:id:${identifier}`, limit * 10, LOGIN_RATE_WINDOW_MS)
+    if (!identifierResult.allowed) return tooManyAttempts(identifierResult.retryAfterMs)
   }
 
   return NextResponse.next()
@@ -76,5 +74,5 @@ async function readIdentifier(request: NextRequest): Promise<string | null> {
 }
 
 export const config = {
-  matcher: ["/api/v1/auth/login"],
+  matcher: ["/api/v1/auth/login", "/api/v1/ai/comment-draft"],
 }

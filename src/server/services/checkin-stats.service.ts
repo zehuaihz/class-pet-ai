@@ -21,14 +21,18 @@ interface StatsClient {
 }
 
 async function computeCheckinStats(client: StatsClient, taskId: string, classroomId: string): Promise<CheckinStats> {
-  const [completedCount, approvedCount, pendingCount, rejectedCount, missedCount, totalStudents] = await Promise.all([
-    client.checkinRecord.count({ where: { taskId, status: CheckinStatus.COMPLETED } }),
-    client.checkinRecord.count({ where: { taskId, status: CheckinStatus.APPROVED } }),
-    client.checkinRecord.count({ where: { taskId, status: CheckinStatus.PENDING } }),
-    client.checkinRecord.count({ where: { taskId, status: CheckinStatus.REJECTED } }),
-    client.checkinRecord.count({ where: { taskId, status: CheckinStatus.MISSED } }),
+  // Soft-deleted students keep their records; only active students count towards the statistics.
+  const activeStudent = { status: "ACTIVE" }
+  const [autoCompletedCount, approvedCount, pendingCount, rejectedCount, missedCount, totalStudents] = await Promise.all([
+    client.checkinRecord.count({ where: { taskId, status: CheckinStatus.COMPLETED, student: activeStudent } }),
+    client.checkinRecord.count({ where: { taskId, status: CheckinStatus.APPROVED, student: activeStudent } }),
+    client.checkinRecord.count({ where: { taskId, status: CheckinStatus.PENDING, student: activeStudent } }),
+    client.checkinRecord.count({ where: { taskId, status: CheckinStatus.REJECTED, student: activeStudent } }),
+    client.checkinRecord.count({ where: { taskId, status: CheckinStatus.MISSED, student: activeStudent } }),
     client.student.count({ where: { classroomId, status: "ACTIVE" } }),
   ])
+  // A teacher-approved check-in is a finished check-in; count it as completed (same rule as the dashboard).
+  const completedCount = autoCompletedCount + approvedCount
   return {
     taskId,
     totalStudents,

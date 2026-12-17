@@ -1,6 +1,7 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { formatAppDate } from "@/lib/time"
 import { AppShell } from "@/components/layout/AppShell"
 import { apiRequest } from "@/lib/api-client"
 
@@ -53,16 +54,23 @@ export default function ParentPage() {
       .catch(() => setError("加载孩子信息失败"))
   }, [])
 
+  // Sequence number of the latest detail load; switching children quickly must show the last selection.
+  const detailSeq = useRef(0)
+
   const loadDetail = useCallback(async (studentId: string) => {
+    const seq = ++detailSeq.current
     setLoadingDetail(true)
     try {
-      setDetail(await apiRequest<ChildDetail>(`/api/v1/parent/children/${studentId}`))
+      const data = await apiRequest<ChildDetail>(`/api/v1/parent/children/${studentId}`)
+      if (seq !== detailSeq.current) return
+      setDetail(data)
       setError(null)
     } catch (err) {
+      if (seq !== detailSeq.current) return
       setDetail(null)
       setError(err instanceof Error ? err.message : "加载孩子详情失败")
     } finally {
-      setLoadingDetail(false)
+      if (seq === detailSeq.current) setLoadingDetail(false)
     }
   }, [])
 
@@ -126,7 +134,7 @@ export default function ParentPage() {
                       <div key={transaction.id} className="flex items-center justify-between gap-3 rounded-xl border-2 border-ink/15 bg-white px-3 py-2">
                         <div className="min-w-0">
                           <div className="font-semibold text-ink">{transaction.reason}</div>
-                          <div className="text-sm text-ink-faint">{String(transaction.createdAt).slice(0, 10)}</div>
+                          <div className="text-sm text-ink-faint">{formatAppDate(transaction.createdAt)}</div>
                         </div>
                         <div className={`font-display shrink-0 text-lg font-bold ${transaction.delta >= 0 ? "text-forest" : "text-berry"}`}>
                           {transaction.delta >= 0 ? "+" : ""}
@@ -148,11 +156,16 @@ export default function ParentPage() {
                       <div key={record.id} className="flex items-center justify-between gap-3 rounded-xl border-2 border-ink/15 bg-white px-3 py-2">
                         <div className="min-w-0">
                           <div className="font-semibold text-ink">{record.taskTitle}</div>
-                          <div className="text-sm text-ink-faint">{record.submittedAt ? String(record.submittedAt).slice(0, 10) : "-"}</div>
+                          <div className="text-sm text-ink-faint">{record.submittedAt ? formatAppDate(record.submittedAt) : "-"}</div>
                         </div>
                         <div className="shrink-0 text-right">
                           <div className="text-sm text-ink-soft">{CHECKIN_LABELS[record.status] ?? record.status}</div>
-                          <div className="font-display font-bold text-forest">+{record.rewardPoints}</div>
+                          {/* Points are only awarded for completed/approved records; never show them for pending or rejected ones. */}
+                          {record.status === "COMPLETED" || record.status === "APPROVED" ? (
+                            <div className="font-display font-bold text-forest">+{record.rewardPoints}</div>
+                          ) : (
+                            <div className="font-display font-bold text-ink-faint">—</div>
+                          )}
                         </div>
                       </div>
                     ))}
@@ -170,7 +183,7 @@ export default function ParentPage() {
                       <div key={redemption.id} className="flex items-center justify-between gap-3 rounded-xl border-2 border-ink/15 bg-white px-3 py-2">
                         <div className="min-w-0">
                           <div className="font-semibold text-ink">{redemption.rewardName}</div>
-                          <div className="text-sm text-ink-faint">{String(redemption.createdAt).slice(0, 10)}</div>
+                          <div className="text-sm text-ink-faint">{formatAppDate(redemption.createdAt)}</div>
                         </div>
                         <div className="shrink-0 text-right">
                           <div className="text-sm text-ink-soft">{REDEMPTION_LABELS[redemption.status] ?? redemption.status}</div>

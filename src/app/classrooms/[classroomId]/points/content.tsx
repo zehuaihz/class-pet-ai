@@ -5,10 +5,11 @@ import { useParams } from "next/navigation"
 import { AppShell } from "@/components/layout/AppShell"
 import { QuickAddModal } from "@/components/points/QuickAddModal"
 import { apiRequest } from "@/lib/api-client"
+import { formatAppTime } from "@/lib/time"
 
 type Student = { id: string; name: string; totalPoints: number }
 type Rule = { id: string; name: string; pointDelta: number }
-type Transaction = { id: string; name: string; reason: string; delta: number; time: string; reversalOfId?: string | null }
+type Transaction = { id: string; name: string; reason: string; delta: number; createdAt: string; reversalOfId?: string | null; source?: string | null }
 type StudentRanking = { rank: number; studentId: string; name: string; totalPoints: number }
 type GroupRanking = { rank: number; groupId: string; name: string; totalPoints: number }
 
@@ -72,7 +73,7 @@ export default function PointsPage() {
       await loadData()
     } catch {
       setError("加分失败，请重试")
-      throw new Error("point transaction failed")
+      throw new Error("加分失败，请重试")
     }
   }
 
@@ -89,6 +90,9 @@ export default function PointsPage() {
       setError("撤销失败，请重试")
     }
   }
+
+  // reversalOfId lives on the compensating row; the original it points at is the one that was undone.
+  const reversedIds = new Set(transactions.map((tx) => tx.reversalOfId).filter((id): id is string => Boolean(id)))
 
   return (
     <AppShell>
@@ -113,14 +117,14 @@ export default function PointsPage() {
               {transactions.length === 0 ? (
                 <p className="rounded-xl border-2 border-dashed border-ink/30 px-4 py-6 text-center text-sm text-ink-faint">还没有积分流水</p>
               ) : transactions.map((tx) => (
-                <div key={tx.id} className={`flex items-center justify-between gap-3 rounded-xl border-2 p-3 ${tx.reversalOfId ? "border-ink/10 bg-paper-deep/60 opacity-70" : "border-ink/15 bg-white"}`}>
+                <div key={tx.id} className={`flex items-center justify-between gap-3 rounded-xl border-2 p-3 ${reversedIds.has(tx.id) || tx.reversalOfId ? "border-ink/10 bg-paper-deep/60 opacity-70" : "border-ink/15 bg-white"}`}>
                   <div className="min-w-0">
-                    <div className="font-semibold text-ink">{tx.name}{tx.reversalOfId ? <span className="ml-2 rounded-full bg-berry-soft px-2 py-0.5 text-xs font-semibold text-berry">已撤销</span> : null}</div>
-                    <div className="truncate text-sm text-ink-soft">{tx.reason} · {tx.time}</div>
+                    <div className="font-semibold text-ink">{tx.name}{reversedIds.has(tx.id) ? <span className="ml-2 rounded-full bg-berry-soft px-2 py-0.5 text-xs font-semibold text-berry">已撤销</span> : null}{tx.reversalOfId ? <span className="ml-2 rounded-full bg-paper-deep px-2 py-0.5 text-xs font-semibold text-ink-faint">撤销记录</span> : null}</div>
+                    <div className="truncate text-sm text-ink-soft">{tx.reason} · {formatAppTime(tx.createdAt)}</div>
                   </div>
                   <div className="flex shrink-0 items-center gap-3">
                     <span className={`font-display text-lg font-bold ${tx.delta >= 0 ? "text-forest" : "text-berry"}`}>{tx.delta >= 0 ? "+" : ""}{tx.delta}</span>
-                    {!tx.reversalOfId && <button className="btn-outline !px-2.5 !py-0.5 text-xs" onClick={() => handleReverse(tx.id)}>撤销</button>}
+                    {!tx.reversalOfId && tx.source !== "ROLLBACK" && !reversedIds.has(tx.id) && <button className="btn-outline !px-2.5 !py-0.5 text-xs" onClick={() => handleReverse(tx.id)}>撤销</button>}
                   </div>
                 </div>
               ))}
@@ -170,6 +174,7 @@ export default function PointsPage() {
         <QuickAddModal
           open={open}
           student={selectedStudent}
+          students={students}
           defaultRules={rules}
           onOpenChange={setOpen}
           onSubmit={handleSubmit}

@@ -237,7 +237,7 @@ API 返回统一 envelope：
 | 变量 | 必填 | 说明 | 示例 |
 | --- | --- | --- | --- |
 | `DATABASE_URL` | 是 | PostgreSQL 连接字符串 | `postgresql://postgres:postgres@localhost:5432/class_pet_ai` |
-| `SESSION_SECRET` | 是 | 会话签名密钥；生产环境必须使用强随机值 | `change-me`（仅本地） |
+| `SESSION_SECRET` | 是 | 会话签名密钥；没有默认值，必须自行生成强随机值。弱值（`change-me` 等）与仓库占位符（`replace-with-…`）会被代码拒绝 | `openssl rand -hex 32` 的输出 |
 | `NEXT_PUBLIC_APP_URL` | 否 | 预留的应用访问地址；当前运行代码未直接依赖 | `http://localhost:3000` |
 | `AI_PROVIDER` | 否 | `mock` 或 `anthropic`；`anthropic` 启用真实 Provider | `mock` |
 | `AI_API_KEY` | 否 | 兼容保留；`anthropic` 模式建议改用 `ANTHROPIC_API_KEY` | 空值 |
@@ -245,7 +245,7 @@ API 返回统一 envelope：
 | `AI_MODEL` | 否 | Provider 模型名 | `mock-model` |
 | `AI_TIMEOUT_MS` | 否 | Provider 请求超时毫秒数 | `30000` |
 | `TEACHER_LOGIN_EMAIL` | 是 | 当前单教师演示账号邮箱 | `teacher@example.com` |
-| `TEACHER_LOGIN_PASSWORD` | 是 | 当前单教师演示账号密码 | `password123`（仅本地） |
+| `TEACHER_LOGIN_PASSWORD` | 是 | 首个管理员（seed 创建）与教师引导账号的密码；**没有默认值**，seed 在未设置时会直接报错 | 自行设置的强密码 |
 
 ## 命令参考
 
@@ -302,7 +302,10 @@ npx prisma validate
 # 服务器首次部署
 git clone <repo> && cd class-pet-ai
 cat > .env <<EOF
-DATABASE_URL=postgresql://postgres:<密码>@postgres:5432/class_pet_ai
+# 数据库密码没有默认值；compose 用它同时设置 postgres 与应用连接串
+POSTGRES_PASSWORD=<数据库密码>
+# 可选：显式指定应用使用的连接串（默认由 POSTGRES_PASSWORD 推导，主机名为 compose 服务 postgres）
+# APP_DATABASE_URL=postgresql://postgres:<数据库密码>@postgres:5432/class_pet_ai
 SESSION_SECRET=$(openssl rand -hex 32)
 TEACHER_LOGIN_EMAIL=<邮箱>
 TEACHER_LOGIN_PASSWORD=<密码>

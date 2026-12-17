@@ -13,6 +13,8 @@ const importStudentsBodySchema = z.object({
 const importStudentRowSchema = z.object({
   name: z.unknown().optional(),
   studentNo: z.unknown().optional(),
+  // Spreadsheet row number attached by the client parser; falls back to the payload position.
+  row: z.number().int().positive().optional(),
 })
 
 type ImportStudentRow = z.infer<typeof importStudentRowSchema>
@@ -47,7 +49,7 @@ export async function POST(request: NextRequest, context: RouteContext): Promise
       const student: ImportStudentRow = parsedRow.success ? parsedRow.data : {}
       const name = String(student.name ?? "").trim()
       if (!name) {
-        failures.push({ row: index + 1, reason: "name required" })
+        failures.push({ row: student.row ?? index + 1, reason: "name required" })
         return []
       }
       return [{ name, studentNo: student.studentNo ? String(student.studentNo) : null }]

@@ -388,6 +388,12 @@ export async function createBatchPointTransaction(input: CreateBatchPointTransac
 
   const run = () =>
     prisma.$transaction(async (tx) => {
+      // Serialise concurrent requests that carry the same idempotency key (double click, client
+      // retry): the first transaction takes this transaction-scoped advisory lock and applies the
+      // batch; the others wait for it to commit and then see its rows below, returning the
+      // idempotent result instead of applying the delta a second time. batchKey itself is not
+      // unique (one value per row of a batch), so a plain check-then-insert would race.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${batchKey}))`
       const existing = await tx.pointTransaction.findFirst({ where: { batchKey } })
       if (existing) {
         return {

@@ -3,6 +3,8 @@ import * as XLSX from "xlsx"
 export interface ImportStudent {
   name: string
   studentNo: string | null
+  /** 1-based row number in the spreadsheet (the header is row 1), used for error messages. */
+  row?: number
 }
 
 export const TEMPLATE_HEADERS = ["姓名", "学号"]
@@ -41,11 +43,13 @@ export function rowsToStudents(matrix: unknown[][]): ImportStudent[] {
   if (nameIndex === -1) throw new Error('表头缺少「姓名」列，请使用下载的模板')
 
   const students: ImportStudent[] = []
-  for (const row of matrix.slice(1)) {
+  for (const [offset, row] of matrix.slice(1).entries()) {
     const name = String(row?.[nameIndex] ?? "").trim()
     const studentNo = studentNoIndex === -1 ? "" : String(row?.[studentNoIndex] ?? "").trim()
     if (!name && !studentNo) continue
-    students.push({ name, studentNo: studentNo || null })
+    // Keep the real spreadsheet row number so "第 N 行" errors point at the teacher's file,
+    // not at the position among the rows that survived filtering.
+    students.push({ name, studentNo: studentNo || null, row: offset + 2 })
   }
   return students
 }

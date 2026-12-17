@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
+import { formatAppDate } from "@/lib/time"
 import { AppShell } from "@/components/layout/AppShell"
 import { apiRequest } from "@/lib/api-client"
 
@@ -14,6 +15,14 @@ const REDEMPTION_LABELS: Record<string, string> = {
   CANCELLED: "已取消",
 }
 
+// crypto.randomUUID() is only available in secure contexts (HTTPS/localhost); the production
+// deployment may be plain HTTP, so fall back to getRandomValues.
+function createRedeemKey(): string {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID()
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")
+}
+
 export default function StudentRewardsPage() {
   const [items, setItems] = useState<RewardItem[]>([])
   const [redemptions, setRedemptions] = useState<Redemption[]>([])
@@ -21,6 +30,8 @@ export default function StudentRewardsPage() {
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [pendingId, setPendingId] = useState<string | null>(null)
+  // Idempotency key of the redemption intent currently in flight per reward item.
+  const [redeemKeys, setRedeemKeys] = useState<Record<string, string>>({})
 
   const load = useCallback(async () => {
     try {
@@ -45,16 +56,26 @@ export default function StudentRewardsPage() {
     setError(null)
     setNotice(null)
     try {
-      // A fresh per-attempt key keeps network retries safe without blocking a
-      // genuine second redemption of the same item.
+      // One key per redemption intent: a retry after a lost response reuses it, so the server
+      // collapses the retry instead of spending badges twice. The key is rotated only after a
+      // confirmed success, which keeps a genuine second redemption of the same item possible.
+      const idempotencyKey = redeemKeys[item.id] ?? createRedeemKey()
+      setRedeemKeys((current) => ({ ...current, [item.id]: idempotencyKey }))
       await apiRequest(`/api/v1/student/rewards/${item.id}/redeem`, {
         method: "POST",
-        headers: { "Idempotency-Key": `redeem-${item.id}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}` },
+        headers: { "Idempotency-Key": idempotencyKey },
+      })
+      setRedeemKeys((current) => {
+        const next = { ...current }
+        delete next[item.id]
+        return next
       })
       setNotice(`已提交兑换申请：${item.name}`)
       await load()
     } catch (err) {
       setError(err instanceof Error ? err.message : "兑换失败，请重试")
+      // Reflect whatever the server actually did (e.g. the request may have been applied before the failure).
+      await load()
     } finally {
       setPendingId(null)
     }
@@ -108,7 +129,7 @@ export default function StudentRewardsPage() {
                 <div key={redemption.id} className="flex items-center justify-between gap-3 rounded-xl border-2 border-ink/15 bg-white px-3 py-2">
                   <div className="min-w-0">
                     <div className="font-semibold text-ink">{redemption.rewardItem.name}</div>
-                    <div className="text-sm text-ink-faint">{String(redemption.createdAt).slice(0, 10)}</div>
+                    <div className="text-sm text-ink-faint">{formatAppDate(redemption.createdAt)}</div>
                   </div>
                   <div className="shrink-0 text-right">
                     <div className="text-sm text-ink-soft">{REDEMPTION_LABELS[redemption.status] ?? redemption.status}</div>

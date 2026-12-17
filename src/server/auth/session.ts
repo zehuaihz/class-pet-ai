@@ -12,6 +12,7 @@ export interface CurrentUser {
   sessionVersion: number
   teacherProfileId?: string
   studentId?: string
+  studentStatus?: string
   childStudentIds?: string[]
 }
 
@@ -25,10 +26,14 @@ type SessionPayload = {
 }
 
 const WEAK_SECRETS = new Set(["change-me", "changeme", "secret", ""])
+// The placeholder shipped in .env.example / docker-compose.yml is long enough to pass the
+// length check, so any unfinished "replace-with-..." value is rejected explicitly.
+const PLACEHOLDER_SECRET_PREFIX = "replace-with"
 
 function getSessionSecret() {
   const secret = process.env.SESSION_SECRET
-  if (!secret || WEAK_SECRETS.has(secret) || secret.length < 32) {
+  const isPlaceholder = secret !== undefined && secret.trim().toLowerCase().startsWith(PLACEHOLDER_SECRET_PREFIX)
+  if (!secret || WEAK_SECRETS.has(secret) || isPlaceholder || secret.length < 32) {
     throw new AppError("INTERNAL_ERROR", "SESSION_SECRET must be a strong random value of at least 32 characters")
   }
   return secret
@@ -76,7 +81,11 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
 
   const user = await prisma.user.findUnique({
     where: { id: session.userId },
-    include: { teacherProfile: true, studentAccount: true, children: { select: { studentId: true } } },
+    include: {
+      teacherProfile: true,
+      studentAccount: { select: { id: true, status: true } },
+      children: { select: { studentId: true } },
+    },
   })
   if (!user) return null
   if (user.status !== "ACTIVE") return null
@@ -90,6 +99,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     sessionVersion: user.sessionVersion,
     teacherProfileId: user.teacherProfile?.id,
     studentId: user.studentAccount?.id,
+    studentStatus: user.studentAccount?.status,
     childStudentIds: user.children.map((link) => link.studentId),
   }
 }
@@ -112,6 +122,10 @@ export async function requireStudent() {
   const user = await requireUser()
   if (user.role !== UserRole.STUDENT || !user.studentId) {
     throw new AppError("FORBIDDEN", "Student role required")
+  }
+  // Soft-deleting a student keeps the login; the student's own status must still gate access.
+  if (user.studentStatus !== "ACTIVE") {
+    throw new AppError("FORBIDDEN", "Student account is not active")
   }
   return user as CurrentUser & { studentId: string }
 }

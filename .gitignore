@@ -8,3 +8,5 @@ playwright-report
 test-results
 .DS_Store
 prisma/dev.db
+# Database dumps written by scripts/backup-db.sh contain password hashes and student records.
+backups/

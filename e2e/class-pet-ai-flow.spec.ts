@@ -46,7 +46,7 @@ test.describe("class pet AI teacher flows", () => {
         await route.fulfill({
           json: {
             success: true,
-            data: { items: [{ id: "pt_1", name: "小明", reason: "课堂发言", delta: 2, time: "09:12" }] },
+            data: { items: [{ id: "pt_1", name: "小明", reason: "课堂发言", delta: 2, createdAt: "2026-08-21T01:12:00.000Z" }] },
             error: null,
             meta: null,
           },
@@ -186,7 +186,7 @@ test.describe("class pet AI teacher flows", () => {
     await page.getByRole("link", { name: "创建任务" }).click()
     await expect(page).toHaveURL(/checkins\/new/)
     await page.getByRole("button", { name: "保存" }).click()
-    await expect(page.getByRole("button", { name: /保存/ })).toBeVisible()
+    await expect(page).toHaveURL(/\/checkins\/?$/) // a successful create returns to the task list
   })
 
   test("checkin approval page handles approve and reject", async ({ page }) => {

@@ -1,4 +1,5 @@
-import { PetStatus } from "@prisma/client"
+import { PetStatus, PointTransactionSource } from "@prisma/client"
+import { startOfAppDay } from "@/lib/time"
 import { prisma } from "@/server/db/prisma"
 import { getClassroomCheckinStats } from "@/server/services/checkin-stats.service"
 import { getClassroomThresholds } from "@/server/services/pet-level-config.service"
@@ -18,7 +19,7 @@ export async function getClassroomDashboard(
     prisma.pointTransaction.findMany({ where: { classroomId }, orderBy: { createdAt: "desc" }, take: 5, include: { student: true, group: true } }),
     prisma.checkinTask.findMany({ where: { classroomId, status: "ACTIVE" }, orderBy: { createdAt: "desc" }, take: 5 }),
     prisma.student.count({ where: { classroomId, status: "ACTIVE" } }),
-    prisma.pointTransaction.findMany({ where: { classroomId, createdAt: { gte: startOfToday() } } }),
+    prisma.pointTransaction.findMany({ where: { classroomId, createdAt: { gte: startOfAppDay() } } }),
     getClassroomThresholds(classroomId),
   ])
 
@@ -46,7 +47,12 @@ export async function getClassroomDashboard(
   return {
     today: {
       checkinRate: denominator === 0 ? 0 : completedCount / denominator,
+      /** Net balance change today (awards minus deductions and reversals). */
       pointCount: todayTransactions.reduce((sum, tx) => sum + tx.delta, 0),
+      /** Genuine awards only: positive deltas that are not reversals (what "今日加分" means). */
+      awardedPointCount: todayTransactions
+        .filter((tx) => tx.delta > 0 && tx.source !== PointTransactionSource.ROLLBACK)
+        .reduce((sum, tx) => sum + tx.delta, 0),
       missedCount,
     },
     pet,
@@ -56,27 +62,22 @@ export async function getClassroomDashboard(
   }
 }
 
-function startOfToday(): Date {
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-  return today
-}
-
 async function getDashboardStatsWithoutAuthorization(classroomId: string, taskIds: string[]) {
+  const activeStudent = { status: "ACTIVE" }
   const [students, groups] = await Promise.all([
     prisma.student.count({ where: { classroomId, status: "ACTIVE" } }),
     taskIds.length > 0
       ? prisma.checkinRecord.groupBy({
           by: ["taskId", "status"],
-          where: { taskId: { in: taskIds } },
+          where: { taskId: { in: taskIds }, student: activeStudent },
           _count: { _all: true },
         })
       : Promise.resolve([]),
   ])
   if (taskIds.length === 0) {
     const [completedCount, missedCount] = await Promise.all([
-      prisma.checkinRecord.count({ where: { task: { classroomId }, status: { in: ["COMPLETED", "APPROVED"] } } }),
-      prisma.checkinRecord.count({ where: { task: { classroomId }, status: "MISSED" } }),
+      prisma.checkinRecord.count({ where: { task: { classroomId }, student: activeStudent, status: { in: ["COMPLETED", "APPROVED"] } } }),
+      prisma.checkinRecord.count({ where: { task: { classroomId }, student: activeStudent, status: "MISSED" } }),
     ])
     return [{
       taskId: "dashboard",

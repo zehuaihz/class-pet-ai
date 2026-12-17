@@ -6,8 +6,11 @@ export async function GET() {
     await prisma.$queryRaw`SELECT 1`
     return NextResponse.json({ status: "ready", checks: { database: "ok" } })
   } catch (error) {
+    // The probe is unauthenticated: log the detail server-side and keep the internal message
+    // (which can contain the database host/port) out of the response body.
+    console.error("[health/ready] database check failed:", error)
     return NextResponse.json(
-      { status: "unavailable", checks: { database: "fail", error: error instanceof Error ? error.message : "unknown" } },
+      { status: "unavailable", checks: { database: "fail", error: "Database unavailable" } },
       { status: 503 },
     )
   }

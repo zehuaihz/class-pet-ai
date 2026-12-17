@@ -47,6 +47,7 @@ describe("dashboard check-in statistics", () => {
     expect(dashboard.today).toEqual({
       checkinRate: 3 / 5,
       pointCount: 0,
+      awardedPointCount: 0,
       missedCount: 2,
     })
   })

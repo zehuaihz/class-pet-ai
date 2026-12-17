@@ -1,4 +1,5 @@
 import { CheckinScheduleType, CheckinTaskType, TaskStatus } from "@prisma/client"
+import { boundedText, boundedTextOptional } from "@/server/utils/validation"
 import { z } from "zod"
 import { prisma } from "@/server/db/prisma"
 import { assertTeacherOwnsClassroom } from "@/server/services/classroom.service"
@@ -7,8 +8,8 @@ import { getCheckinStats } from "@/server/services/checkin-stats.service"
 const createCheckinTaskSchema = z.object({
   actorTeacherId: z.string().min(1),
   classroomId: z.string().min(1),
-  title: z.string().trim().min(1),
-  description: z.string().trim().optional(),
+  title: boundedText,
+  description: boundedTextOptional,
   taskType: z.nativeEnum(CheckinTaskType).default(CheckinTaskType.CUSTOM),
   scheduleType: z.nativeEnum(CheckinScheduleType).default(CheckinScheduleType.ONE_TIME),
   deadlineAt: z.string().datetime().optional(),

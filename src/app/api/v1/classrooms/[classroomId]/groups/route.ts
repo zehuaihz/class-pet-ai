@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server"
+import { boundedString } from "@/server/utils/validation"
 import { requireTeacher } from "@/server/auth/session"
 import { prisma } from "@/server/db/prisma"
 import { assertTeacherOwnsClassroom } from "@/server/services/classroom.service"
@@ -42,7 +43,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ cl
     const { classroomId } = await context.params
     await assertTeacherOwnsClassroom(teacher.teacherProfileId, classroomId)
     const body = await request.json()
-    const name = String(body.name ?? "").trim()
+    const name = boundedString(body.name, "name")
     if (!name) throw new AppError("VALIDATION_ERROR", "group name required", 422)
     return jsonOk(await prisma.group.create({ data: { classroomId, name, sortOrder: Number(body.sortOrder ?? 0) } }))
   } catch (error) {

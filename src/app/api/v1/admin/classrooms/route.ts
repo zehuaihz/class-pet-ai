@@ -13,7 +13,8 @@ export async function GET(request: NextRequest) {
       limit: searchParams.get("limit") ?? undefined,
       keyword: searchParams.get("keyword") ?? undefined,
     })
-    return NextResponse.json(ok({ items: result.items }, result.meta))
+    // Pagination travels inside `data`: apiRequest unwraps the envelope and only returns `data`.
+    return NextResponse.json(ok({ items: result.items, meta: result.meta }))
   } catch (error) {
     return jsonError(error)
   }

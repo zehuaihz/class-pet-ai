@@ -55,6 +55,22 @@ describe("authenticateTeacher", () => {
     expect(user.teacherProfile?.id).toBe("tp_1")
   })
 
+  it("stops honouring the env bootstrap password once the account has a stored credential", async () => {
+    // The stored credential was set through "change password"; the env secret must no longer work.
+    dbMocks.userFindUnique.mockResolvedValue({
+      id: "user_1",
+      role: "TEACHER",
+      name: "张老师",
+      status: "ACTIVE",
+      teacherProfile: { id: "tp_1", schoolName: "测试小学" },
+      credentials: [{ passwordHash: "not-the-env-password", passwordSalt: "salt", requireReset: false }],
+    })
+
+    await expect(
+      authenticateTeacher({ identifier: "teacher@example.com", password: "password123" }),
+    ).rejects.toMatchObject({ code: "UNAUTHORIZED" })
+  })
+
   it("refuses to issue a session for a suspended teacher", async () => {
     dbMocks.userFindUnique.mockResolvedValue({
       id: "user_1",

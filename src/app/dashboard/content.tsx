@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { AppShell } from "@/components/layout/AppShell"
 import { apiRequest } from "@/lib/api-client"
 import {
@@ -11,7 +11,7 @@ import {
 } from "@/lib/last-classroom"
 
 type DashboardPayload = {
-  today: { checkinRate: number; pointCount: number; missedCount: number }
+  today: { checkinRate: number; pointCount: number; awardedPointCount: number; missedCount: number }
   pet: { name: string; level: number }
   topStudents: Array<{ id: string; name: string; totalPoints: number }>
   activeTasks: Array<{ id: string; title: string }>
@@ -20,7 +20,7 @@ type DashboardPayload = {
 
 const stats = [
   { key: "checkinRate", label: "今日打卡率", icon: "📅", accent: "bg-sky-soft", text: "text-sky" },
-  { key: "pointCount", label: "今日加分", icon: "✨", accent: "bg-tangerine-soft", text: "text-tangerine" },
+  { key: "awardedPointCount", label: "今日加分", icon: "✨", accent: "bg-tangerine-soft", text: "text-tangerine" },
   { key: "missedCount", label: "待补卡", icon: "📮", accent: "bg-berry-soft", text: "text-berry" },
   { key: "petLevel", label: "宠物等级", icon: "🐾", accent: "bg-forest-mist", text: "text-forest" },
 ] as const
@@ -31,8 +31,11 @@ export default function DashboardPage() {
   const [dashboard, setDashboard] = useState<DashboardPayload | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  // Sequence number of the latest dashboard load; a slow older response must never overwrite a newer one.
+  const loadSeq = useRef(0)
 
   const loadDashboard = useCallback(async (classroomId: string | null) => {
+    const seq = ++loadSeq.current
     setLoading(true)
     setError(null)
     if (!classroomId) {
@@ -43,11 +46,15 @@ export default function DashboardPage() {
 
     try {
       const dashboardData = await apiRequest<DashboardPayload>(`/api/v1/classrooms/${classroomId}/dashboard`)
+      if (seq !== loadSeq.current) return
       setDashboard(dashboardData)
     } catch {
+      if (seq !== loadSeq.current) return
+      // Never keep the previous class's numbers next to an error for the newly selected one.
+      setDashboard(null)
       setError("加载 Dashboard 失败")
     } finally {
-      setLoading(false)
+      if (seq === loadSeq.current) setLoading(false)
     }
   }, [])
 
@@ -85,7 +92,7 @@ export default function DashboardPage() {
 
   const statValues: Record<string, string> = {
     checkinRate: dashboard ? `${Math.round(dashboard.today.checkinRate * 100)}%` : "--",
-    pointCount: dashboard ? `${dashboard.today.pointCount}` : "--",
+    awardedPointCount: dashboard ? `${dashboard.today.awardedPointCount}` : "--",
     missedCount: dashboard ? `${dashboard.today.missedCount}` : "--",
     petLevel: dashboard ? `Lv.${dashboard.pet.level}` : "--",
   }

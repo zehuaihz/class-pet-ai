@@ -49,7 +49,8 @@ export function RewardItemForm({ initialValues, submitLabel, disabled, onSubmit,
     setError(null)
     await onSubmit({
       name,
-      description: values.description.trim() || undefined,
+      // An empty string clears the description; `undefined` would mean "leave unchanged" on PATCH.
+      description: values.description.trim(),
       costBadges: values.costBadges,
       stock,
       enabled: values.enabled,

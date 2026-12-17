@@ -1,12 +1,13 @@
 "use client"
 
 import { FormEvent, useState } from "react"
-import { useParams } from "next/navigation"
+import { useParams, useRouter } from "next/navigation"
 import { AppShell } from "@/components/layout/AppShell"
 import { apiRequest } from "@/lib/api-client"
 
 export default function NewCheckinPage() {
   const params = useParams<{ classroomId: string }>()
+  const router = useRouter()
   const classroomId = params.classroomId
   const [title, setTitle] = useState("阅读 20 分钟")
   const [rewardPoints, setRewardPoints] = useState("2")
@@ -31,9 +32,11 @@ export default function NewCheckinPage() {
       })
     } catch {
       setError("创建失败")
-    } finally {
       setSaving(false)
+      return
     }
+    // Leave the form after a successful create so a second click cannot create a duplicate task.
+    router.push(`/classrooms/${classroomId}/checkins`)
   }
 
   return (

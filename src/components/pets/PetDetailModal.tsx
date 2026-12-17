@@ -211,7 +211,7 @@ export function PetDetailModal({ open, classroomId, studentId, studentName, onCl
                     <span className={`font-display w-8 text-center text-lg font-bold ${delta >= 0 ? "text-forest" : "text-berry"}`}>{delta > 0 ? `+${delta}` : delta}</span>
                     <button type="button" className="btn-outline !px-3 !py-1.5" onClick={() => setDelta((value) => Math.min(99, value + 1))}>＋</button>
                     <input value={reason} onChange={(event) => setReason(event.target.value)} className="sticker-input flex-1" placeholder="填写原因" />
-                    <button type="button" disabled={submitting || !reason.trim()} className="btn-tangerine disabled:opacity-40" onClick={() => feed(delta, reason)}>
+                    <button type="button" disabled={submitting || delta === 0 || !reason.trim()} className="btn-tangerine disabled:opacity-40" onClick={() => feed(delta, reason)}>
                       确认
                     </button>
                   </div>

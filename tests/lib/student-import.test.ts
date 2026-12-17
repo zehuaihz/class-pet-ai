@@ -9,8 +9,8 @@ describe("rowsToStudents", () => {
       ["2026002", "李小红"],
     ])
     expect(students).toEqual([
-      { name: "张小明", studentNo: "2026001" },
-      { name: "李小红", studentNo: "2026002" },
+      { name: "张小明", studentNo: "2026001", row: 2 },
+      { name: "李小红", studentNo: "2026002", row: 3 },
     ])
   })
 
@@ -21,8 +21,8 @@ describe("rowsToStudents", () => {
       ["赵同学", undefined],
     ])
     expect(students).toEqual([
-      { name: "王同学", studentNo: null },
-      { name: "赵同学", studentNo: null },
+      { name: "王同学", studentNo: null, row: 2 },
+      { name: "赵同学", studentNo: null, row: 3 },
     ])
   })
 
@@ -33,7 +33,7 @@ describe("rowsToStudents", () => {
       ["小明", "001"],
       [undefined, ""],
     ])
-    expect(students).toEqual([{ name: "小明", studentNo: "001" }])
+    expect(students).toEqual([{ name: "小明", studentNo: "001", row: 3 }])
   })
 
   it("trims whitespace from cells", () => {
@@ -41,7 +41,7 @@ describe("rowsToStudents", () => {
       ["姓名", "学号"],
       ["  小刚  ", " 012 "],
     ])
-    expect(students).toEqual([{ name: "小刚", studentNo: "012" }])
+    expect(students).toEqual([{ name: "小刚", studentNo: "012", row: 2 }])
   })
 
   it("throws when 姓名 column is missing", () => {
@@ -58,8 +58,8 @@ describe("buildStudentTemplate + parseStudentWorkbook", () => {
     const buffer = buildStudentTemplate()
     const students = parseStudentWorkbook(buffer)
     expect(students).toEqual([
-      { name: "张小明", studentNo: "2026001" },
-      { name: "李小红", studentNo: "2026002" },
+      { name: "张小明", studentNo: "2026001", row: 2 },
+      { name: "李小红", studentNo: "2026002", row: 3 },
     ])
   })
 
@@ -72,8 +72,8 @@ describe("buildStudentTemplate + parseStudentWorkbook", () => {
     ]
     const students = rowsToStudents(sheet)
     expect(students).toEqual([
-      { name: "小美", studentNo: null },
-      { name: "小强", studentNo: null },
+      { name: "小美", studentNo: null, row: 2 },
+      { name: "小强", studentNo: null, row: 4 },
     ])
   })
 })

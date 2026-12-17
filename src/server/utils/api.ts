@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { Prisma } from "@prisma/client"
+import { z } from "zod"
 import { AppError } from "./errors"
 import { fail, ok } from "./response-envelope"
 
@@ -11,6 +12,14 @@ export function jsonError(error: unknown) {
   if (error instanceof AppError) {
     return NextResponse.json(fail(error.code, error.message, error.details), {
       status: error.status,
+    })
+  }
+
+  // Schema violations are client errors, not server faults: surface the first issue as 422.
+  if (error instanceof z.ZodError) {
+    const message = error.issues[0]?.message
+    return NextResponse.json(fail("VALIDATION_ERROR", message ? `Invalid request: ${message}` : "Invalid request"), {
+      status: 422,
     })
   }
 

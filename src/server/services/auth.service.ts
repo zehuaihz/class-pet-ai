@@ -5,9 +5,11 @@ import { prisma } from "@/server/db/prisma"
 import { hashPassword, verifyPassword } from "@/server/auth/password"
 import { AppError } from "@/server/utils/errors"
 
+// Passwords are compared verbatim (no trimming): they are stored exactly as set, and
+// leading/trailing spaces may be intentional.
 const loginSchema = z.object({
   identifier: z.string().trim().min(1),
-  password: z.string().trim().min(1),
+  password: z.string().min(1),
 })
 
 export type LoginInput = z.infer<typeof loginSchema>
@@ -69,6 +71,14 @@ export async function authenticateTeacher(input: unknown) {
   // Mirror the credential path: a suspended account must not receive a session.
   if (user.status !== "ACTIVE") throw new AppError("FORBIDDEN", "Account is not active")
 
+  // The env password is only a bootstrap secret: once the account has a stored credential
+  // (created on first login, replaced by "change password"), that credential is authoritative
+  // and the env password no longer grants access.
+  if ((user.credentials ?? []).length > 0) {
+    const matched = user.credentials.find((credential) => verifyPassword(password, credential))
+    if (!matched || matched.requireReset) throw new AppError("UNAUTHORIZED", "Invalid credentials")
+  }
+
   if (!user.teacherProfile) {
     const teacherProfile = await prisma.teacherProfile.create({ data: { userId: user.id, schoolName: "测试小学" } })
     user = { ...user, teacherProfile }
@@ -79,7 +89,7 @@ export async function authenticateTeacher(input: unknown) {
 
 const credentialLoginSchema = z.object({
   identifier: z.string().trim().min(1),
-  password: z.string().trim().min(1),
+  password: z.string().min(1),
   role: z.nativeEnum(UserRole),
 })
 
@@ -119,15 +129,23 @@ export async function provisionAccount(input: {
   password: string
   studentId?: string | null
 }) {
-  const user = await prisma.user.create({
-    data: { role: input.role, name: input.name, email: input.email ?? null, phone: input.phone ?? null },
+  // Validate before writing anything: a rejected password must not leave an orphan user behind
+  // (it would occupy the identifier and make every retry fail with "账号已存在").
+  if (input.password.trim().length < 8) throw new AppError("VALIDATION_ERROR", "Password must be at least 8 characters", 422)
+  const { passwordHash, passwordSalt } = hashPassword(input.password)
+
+  // User, credential and student/parent link are created atomically.
+  return prisma.$transaction(async (tx) => {
+    const user = await tx.user.create({
+      data: { role: input.role, name: input.name, email: input.email ?? null, phone: input.phone ?? null },
+    })
+    await tx.passwordCredential.create({ data: { userId: user.id, passwordHash, passwordSalt, requireReset: false } })
+    if (input.role === UserRole.PARENT && input.studentId) {
+      await tx.parentStudent.create({ data: { parentId: user.id, studentId: input.studentId } })
+    }
+    if (input.role === UserRole.STUDENT && input.studentId) {
+      await tx.student.update({ where: { id: input.studentId }, data: { userId: user.id } })
+    }
+    return user
   })
-  await setUserPassword(user.id, input.password)
-  if (input.role === UserRole.PARENT && input.studentId) {
-    await prisma.parentStudent.create({ data: { parentId: user.id, studentId: input.studentId } })
-  }
-  if (input.role === UserRole.STUDENT && input.studentId) {
-    await prisma.student.update({ where: { id: input.studentId }, data: { userId: user.id } })
-  }
-  return user
 }

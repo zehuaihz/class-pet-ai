@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server"
+import { boundedOptionalString, boundedString } from "@/server/utils/validation"
 import { requireTeacher } from "@/server/auth/session"
 import { prisma } from "@/server/db/prisma"
 import { assertGroupBelongsToClassroom, assertTeacherOwnsClassroom } from "@/server/services/classroom.service"
@@ -35,10 +36,10 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ s
     const updated = await prisma.student.update({
       where: { id: studentId },
       data: {
-        name: body.name === undefined ? undefined : String(body.name).trim(),
-        studentNo: body.studentNo,
+        name: body.name === undefined ? undefined : boundedString(body.name, "name"),
+        studentNo: boundedOptionalString(body.studentNo, "studentNo"),
         groupId: body.groupId,
-        avatarUrl: body.avatarUrl,
+        avatarUrl: boundedOptionalString(body.avatarUrl, "avatarUrl"),
       },
     })
 

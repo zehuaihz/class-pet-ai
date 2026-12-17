@@ -10,7 +10,17 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ jo
     const { jobId } = await context.params
     const job = await findOwnedAiJob(teacher.teacherProfileId, jobId)
     if (!job) throw new AppError("NOT_FOUND", "AI job not found", 404)
-    return jsonOk(job)
+    // Explicit projection: never expose the internal claim token, the raw input or stack-like error text.
+    return jsonOk({
+      id: job.id,
+      type: job.type,
+      status: job.status,
+      outputJson: job.outputJson,
+      errorMessage: job.status === "FAILED" ? job.errorMessage : null,
+      attemptCount: job.attemptCount,
+      createdAt: job.createdAt,
+      finishedAt: job.finishedAt,
+    })
   } catch (error) {
     return jsonError(error)
   }

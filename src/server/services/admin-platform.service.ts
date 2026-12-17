@@ -1,5 +1,6 @@
 import { UserRole } from "@prisma/client"
 import { z } from "zod"
+import { formatAppDate } from "@/lib/time"
 import { prisma } from "@/server/db/prisma"
 import { hashPassword } from "@/server/auth/password"
 import { writeAuditLogInTx } from "@/server/services/audit-log.service"
@@ -260,10 +261,16 @@ export async function createSubscription(input: unknown) {
 
 /** 运营看板：平台规模 + 销量汇总 + 近 6 个月月度销量。 */
 export async function getPlatformStats() {
-  const sixMonthsAgo = new Date()
-  sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 5)
-  sixMonthsAgo.setDate(1)
-  sixMonthsAgo.setHours(0, 0, 0, 0)
+  // Month keys follow the app-timezone calendar (the server clock is UTC in production).
+  // The window is derived from year/month integers: Date#setMonth before setDate would roll
+  // 29–31 July into March and silently drop February.
+  const [thisYear, thisMonth] = formatAppDate(new Date()).split("-").map(Number)
+  const monthKeys: string[] = []
+  for (let offset = 0; offset < 6; offset += 1) {
+    const monthIndex = thisMonth - 1 - 5 + offset // 0-based, may be negative
+    const date = new Date(Date.UTC(thisYear, monthIndex, 1))
+    monthKeys.push(`${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`)
+  }
 
   const [schoolCount, activeSchoolCount, teacherCount, classroomCount, studentCount, paidOrders, activeStudents30d] =
     await Promise.all([
@@ -287,14 +294,11 @@ export async function getPlatformStats() {
   const totalAmountCents = paidOrders.reduce((sum, order) => sum + order.amountCents, 0)
 
   const monthly = new Map<string, { month: string; seats: number; amountCents: number }>()
-  for (let i = 0; i < 6; i += 1) {
-    const date = new Date(sixMonthsAgo)
-    date.setMonth(date.getMonth() + i)
-    const month = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`
+  for (const month of monthKeys) {
     monthly.set(month, { month, seats: 0, amountCents: 0 })
   }
   for (const order of paidOrders) {
-    const month = `${order.createdAt.getFullYear()}-${String(order.createdAt.getMonth() + 1).padStart(2, "0")}`
+    const month = formatAppDate(order.createdAt).slice(0, 7)
     const bucket = monthly.get(month)
     if (bucket) {
       bucket.seats += order.seats

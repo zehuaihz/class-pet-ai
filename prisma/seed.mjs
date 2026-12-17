@@ -54,10 +54,16 @@ async function main() {
     },
   })
 
-  // 确保首个系统管理员有登录凭据（密码取环境变量或默认 password123）。
+  // 确保首个系统管理员有登录凭据。密码只能来自环境变量 TEACHER_LOGIN_PASSWORD——没有默认值：
+  // 仓库里的默认密码会让任何读到代码的人直接获得平台管理员权限。
+  // 注意：本脚本不会自动加载 .env，请在运行前导出该变量，例如：
+  //   TEACHER_LOGIN_PASSWORD=... node prisma/seed.mjs
   const existingCredentials = await prisma.passwordCredential.findFirst({ where: { userId: user.id } })
   if (!existingCredentials) {
-    const password = process.env.TEACHER_LOGIN_PASSWORD || "password123"
+    const password = process.env.TEACHER_LOGIN_PASSWORD ?? ""
+    if (password.trim().length < 8) {
+      throw new Error("TEACHER_LOGIN_PASSWORD must be set (at least 8 characters) to create the first admin credential; there is no default password")
+    }
     const { passwordHash, passwordSalt } = hashPassword(password)
     await prisma.passwordCredential.create({ data: { userId: user.id, passwordHash, passwordSalt, requireReset: false } })
   }
@@ -140,15 +146,21 @@ async function main() {
     create: { key: "systemName", value: "班级动物园" },
   })
 
-  await prisma.student.createMany({
-    data: ["小明", "小红", "小刚", "小丽"].map((name, index) => ({
-      classroomId: classroom.id,
-      name,
-      studentNo: `${index + 1}`.padStart(3, "0"),
-      totalPoints: 0,
-    })),
-    skipDuplicates: true,
-  })
+  const demoStudents = ["小明", "小红", "小刚", "小丽"].map((name, index) => ({
+    classroomId: classroom.id,
+    name,
+    studentNo: `${index + 1}`.padStart(3, "0"),
+    totalPoints: 0,
+  }))
+  // Student has no unique constraint on (classroomId, studentNo), so skipDuplicates cannot detect
+  // repeats; diff against the existing roster to keep re-running the seed idempotent.
+  const existingStudentNos = new Set(
+    (await prisma.student.findMany({ where: { classroomId: classroom.id }, select: { studentNo: true } })).map(
+      (student) => student.studentNo,
+    ),
+  )
+  const newStudents = demoStudents.filter((student) => !existingStudentNos.has(student.studentNo))
+  if (newStudents.length > 0) await prisma.student.createMany({ data: newStudents })
 
   const species = await prisma.petSpecies.findMany({ where: { enabled: true }, orderBy: { sortOrder: "asc" } })
   const students = await prisma.student.findMany({ where: { classroomId: classroom.id }, orderBy: { createdAt: "asc" } })

@@ -26,6 +26,15 @@ export interface PetView {
 
 export type GrowingPet = Prisma.StudentPetGetPayload<{ include: { species: true } }>
 
+/**
+ * Row lock on the student so that concurrent pet assignments for the same student run one
+ * after another: the second transaction then sees the pet the first one committed and skips
+ * instead of creating a second growing pet.
+ */
+async function lockStudentRow(tx: Prisma.TransactionClient, studentId: string) {
+  await tx.$queryRaw`SELECT "id" FROM "Student" WHERE "id" = ${studentId} FOR UPDATE`
+}
+
 export function buildStudentPetView(pet: GrowingPet, thresholds: number[]): PetView {
   const progress = getLevelProgress(pet.growthValue, thresholds)
   return {
@@ -66,22 +75,24 @@ export async function assignRandomPet(actorTeacherId: string, classroomId: strin
   const startIndex = Math.floor(Math.random() * species.length)
   const assigned: Array<{ id: string; studentId: string; speciesKey: string; adoptionSeq: number }> = []
   for (const [index, student] of students.entries()) {
-    const existing = await prisma.studentPet.findFirst({ where: { studentId: student.id, status: PetStatus.GROWING } })
-    if (existing) continue
-    const last = await prisma.studentPet.findFirst({ where: { studentId: student.id }, orderBy: { adoptionSeq: "desc" } })
-    const speciesEntry = species[(startIndex + index) % species.length]
-    const pet = await prisma.studentPet.create({
-      data: {
-        studentId: student.id,
-        speciesKey: speciesEntry.key,
-        name: speciesEntry.name,
-        level: 1,
-        growthValue: 0,
-        status: PetStatus.GROWING,
-        adoptionSeq: (last?.adoptionSeq ?? 0) + 1,
-      },
+    const pet = await prisma.$transaction(async (tx) => {
+      await lockStudentRow(tx, student.id)
+      if (await tx.studentPet.findFirst({ where: { studentId: student.id, status: PetStatus.GROWING } })) return null
+      const last = await tx.studentPet.findFirst({ where: { studentId: student.id }, orderBy: { adoptionSeq: "desc" } })
+      const speciesEntry = species[(startIndex + index) % species.length]
+      return tx.studentPet.create({
+        data: {
+          studentId: student.id,
+          speciesKey: speciesEntry.key,
+          name: speciesEntry.name,
+          level: 1,
+          growthValue: 0,
+          status: PetStatus.GROWING,
+          adoptionSeq: (last?.adoptionSeq ?? 0) + 1,
+        },
+      })
     })
-    assigned.push({ id: pet.id, studentId: pet.studentId, speciesKey: pet.speciesKey, adoptionSeq: pet.adoptionSeq })
+    if (pet) assigned.push({ id: pet.id, studentId: pet.studentId, speciesKey: pet.speciesKey, adoptionSeq: pet.adoptionSeq })
   }
   return assigned
 }
@@ -101,6 +112,7 @@ export async function adoptNextPet(actorTeacherId: string, classroomId: string, 
 
   return prisma.$transaction(async (tx) => {
     const thresholds = await getClassroomThresholds(classroomId, tx)
+    await lockStudentRow(tx, studentId)
     const current = await tx.studentPet.findFirst({ where: { studentId, status: PetStatus.GROWING } })
     if (current) {
       if (!isGraduated(current.growthValue, thresholds)) {
@@ -132,10 +144,11 @@ export async function listZoo(actorTeacherId: string, classroomId: string) {
       where: { classroomId, status: "ACTIVE" },
       orderBy: { createdAt: "asc" },
       include: {
+        // Latest pet of any status: a graduated pet must stay visible so the teacher can adopt the next one.
         studentPets: {
-          where: { status: PetStatus.GROWING },
           include: { species: true },
           orderBy: { createdAt: "desc" },
+          take: 1,
         },
         _count: { select: { badges: { where: { status: BadgeStatus.AVAILABLE } } } },
       },
@@ -157,7 +170,11 @@ export async function getStudentPet(actorTeacherId: string, classroomId: string,
   if (!student) throw new AppError("NOT_FOUND", "Student not found", 404)
 
   const [pet, badges, thresholds] = await Promise.all([
-    prisma.studentPet.findFirst({ where: { studentId, status: PetStatus.GROWING }, include: { species: true } }),
+    // Prefer the growing pet; otherwise show the most recent (graduated) one so the
+    // "领养下一只" flow stays reachable instead of the student looking pet-less.
+    prisma.studentPet
+      .findFirst({ where: { studentId, status: PetStatus.GROWING }, include: { species: true } })
+      .then((growing) => growing ?? prisma.studentPet.findFirst({ where: { studentId }, orderBy: { createdAt: "desc" }, include: { species: true } })),
     prisma.badge.findMany({ where: { studentId }, orderBy: { earnedAt: "desc" } }),
     getClassroomThresholds(classroomId),
   ])

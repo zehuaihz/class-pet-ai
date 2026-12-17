@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server"
+import { boundedOptionalString, boundedString } from "@/server/utils/validation"
 import { requireTeacher } from "@/server/auth/session"
 import { prisma } from "@/server/db/prisma"
 import { createInviteCode } from "@/server/services/classroom.service"
@@ -36,7 +37,7 @@ export async function POST(request: NextRequest) {
   try {
     const teacher = await requireTeacher()
     const body = await request.json()
-    const name = String(body.name ?? "").trim()
+    const name = boundedString(body.name, "name")
 
     if (!name) throw new AppError("VALIDATION_ERROR", "classroom name required", 422)
 
@@ -44,8 +45,8 @@ export async function POST(request: NextRequest) {
       data: {
         teacherId: teacher.teacherProfileId,
         name,
-        grade: body.grade ?? null,
-        schoolName: body.schoolName ?? null,
+        grade: boundedOptionalString(body.grade, "grade") ?? null,
+        schoolName: boundedOptionalString(body.schoolName, "schoolName") ?? null,
         inviteCode: createInviteCode(),
       },
     })

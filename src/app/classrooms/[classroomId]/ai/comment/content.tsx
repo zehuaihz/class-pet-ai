@@ -1,6 +1,7 @@
 "use client"
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react"
+import { formatAppDate } from "@/lib/time"
 import { useParams } from "next/navigation"
 import { AppShell } from "@/components/layout/AppShell"
 import { apiRequest, ApiClientError } from "@/lib/api-client"
@@ -21,11 +22,17 @@ interface SavedComment {
 
 type JobStatus = "PENDING" | "RUNNING" | "SUCCEEDED" | "FAILED"
 
+const POLL_INTERVAL_MS = 1500
+// Upper bound on polling (≈ 1 minute); without a worker the job can stay PENDING indefinitely.
+const MAX_POLLS = 40
+
 export default function AiCommentPage() {
   const params = useParams<{ classroomId: string }>()
   const classroomId = params.classroomId
   const [students, setStudents] = useState<StudentOption[]>([])
   const [draft, setDraft] = useState("")
+  // Student the current draft was generated for (null when there is no draft).
+  const [draftStudentId, setDraftStudentId] = useState<string | null>(null)
   const [studentId, setStudentId] = useState("")
   const [tone, setTone] = useState("鼓励")
   const [teacherNote, setTeacherNote] = useState("")
@@ -70,22 +77,41 @@ export default function AiCommentPage() {
 
   useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current) }, [])
 
+  function stopPolling() {
+    if (pollRef.current) clearInterval(pollRef.current)
+    pollRef.current = null
+  }
+
   async function pollJob(jobId: string) {
-    pollRef.current = setInterval(async () => {
+    stopPolling()
+    let polls = 0
+    // The timer handle doubles as an ownership token: once a timeout or a newer poll took
+    // over, responses that were already in flight for this timer must not touch the state.
+    const timer = setInterval(async () => {
+      if (pollRef.current !== timer) return
+      polls += 1
+      if (polls > MAX_POLLS) {
+        stopPolling()
+        setStatus(null)
+        setError("生成超时，请稍后重试")
+        return
+      }
       try {
         const job = await apiRequest<{ status: JobStatus; outputJson?: { text?: string }; errorMessage?: string }>(`/api/v1/ai/jobs/${jobId}`)
+        if (pollRef.current !== timer) return
         setStatus(job.status)
         if (job.status === "SUCCEEDED") {
           setDraft(job.outputJson?.text ?? "")
-          if (pollRef.current) clearInterval(pollRef.current)
+          stopPolling()
         } else if (job.status === "FAILED") {
           setError(job.errorMessage ?? "生成失败")
-          if (pollRef.current) clearInterval(pollRef.current)
+          stopPolling()
         }
       } catch {
         // keep polling
       }
-    }, 1500)
+    }, POLL_INTERVAL_MS)
+    pollRef.current = timer
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -93,6 +119,8 @@ export default function AiCommentPage() {
     setStatus("PENDING")
     setError(null)
     setDraft("")
+    // The draft belongs to the student it was generated for; saving must not follow a later select change.
+    setDraftStudentId(studentId)
     try {
       const payload = await apiRequest<{ jobId: string }>("/api/v1/ai/comment-draft", {
         method: "POST",
@@ -107,7 +135,8 @@ export default function AiCommentPage() {
   }
 
   async function handleSaveDraft() {
-    if (!studentId || !draft.trim() || saving) return
+    const targetStudentId = draftStudentId ?? studentId
+    if (!targetStudentId || !draft.trim() || saving) return
     setSaving(true)
     setError(null)
     setNotice(null)
@@ -115,10 +144,11 @@ export default function AiCommentPage() {
       await apiRequest(`/api/v1/classrooms/${classroomId}/comments`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ studentId, content: draft.trim(), tone }),
+        body: JSON.stringify({ studentId: targetStudentId, content: draft.trim(), tone }),
       })
       setNotice("✅ 评语已保存")
       setDraft("")
+      setDraftStudentId(null)
       loadSavedComments()
     } catch (error: unknown) {
       setError(error instanceof ApiClientError ? error.message : "保存评语失败")
@@ -126,6 +156,8 @@ export default function AiCommentPage() {
       setSaving(false)
     }
   }
+
+  const draftStudentName = draftStudentId ? students.find((student) => student.id === draftStudentId)?.name ?? null : null
 
   return (
     <AppShell>
@@ -141,7 +173,7 @@ export default function AiCommentPage() {
               <select
                 value={studentId}
                 onChange={(event) => setStudentId(event.target.value)}
-                disabled={loadingStudents || students.length === 0}
+                disabled={loadingStudents || students.length === 0 || Boolean(draft) || status === "PENDING" || status === "RUNNING"}
                 className="sticker-input mt-1 w-full cursor-pointer disabled:opacity-50"
               >
                 {students.length === 0 ? <option value="">暂无可选学生</option> : null}
@@ -167,13 +199,13 @@ export default function AiCommentPage() {
           </form>
           {draft ? (
             <div className="mt-6 rounded-sticker border-2 border-ink bg-butter-soft p-4 shadow-sticker-sm">
-              <div className="font-display font-bold text-ink">📝 AI 草稿（可编辑，确认后存档）</div>
+              <div className="font-display font-bold text-ink">📝 AI 草稿{draftStudentName ? `（${draftStudentName}）` : ""}（可编辑，确认后存档）</div>
               <textarea className="sticker-input mt-2 min-h-32 w-full" value={draft} onChange={(event) => setDraft(event.target.value)} />
               <div className="mt-3 flex flex-wrap gap-2">
                 <button type="button" className="btn-ink disabled:opacity-40" disabled={saving || !draft.trim()} onClick={handleSaveDraft}>
                   {saving ? "保存中..." : "✅ 确认保存评语"}
                 </button>
-                <button type="button" className="btn-outline" disabled={status === "PENDING" || status === "RUNNING"} onClick={() => { setDraft(""); setNotice(null) }}>
+                <button type="button" className="btn-outline" disabled={status === "PENDING" || status === "RUNNING"} onClick={() => { setDraft(""); setDraftStudentId(null); setNotice(null) }}>
                   🗑️ 放弃草稿
                 </button>
               </div>
@@ -192,7 +224,7 @@ export default function AiCommentPage() {
                 <div key={comment.id} className="rounded-xl border-2 border-ink/15 bg-white p-3">
                   <div className="flex items-center justify-between gap-2 text-sm">
                     <span className="font-semibold text-ink">{comment.student.name}{comment.student.studentNo ? `（${comment.student.studentNo}）` : ""}</span>
-                    <span className="shrink-0 text-xs text-ink-faint">{String(comment.createdAt).slice(0, 10)} · {comment.tone}</span>
+                    <span className="shrink-0 text-xs text-ink-faint">{formatAppDate(comment.createdAt)} · {comment.tone}</span>
                   </div>
                   <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">{comment.content}</p>
                 </div>

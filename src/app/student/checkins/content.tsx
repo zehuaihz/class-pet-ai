@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
+import { formatAppDate } from "@/lib/time"
 import { AppShell } from "@/components/layout/AppShell"
 import { apiRequest } from "@/lib/api-client"
 
@@ -123,7 +124,7 @@ export default function StudentCheckinsPage() {
                     <div className="mt-1 text-sm text-ink-soft">
                       <span className="font-display font-bold text-forest">+{task.rewardPoints} 分</span>
                       {task.requireEvidence ? " · 📎 需要证据" : ""}
-                      {task.deadlineAt ? ` · 截止 ${String(task.deadlineAt).slice(0, 10)}` : ""}
+                      {task.deadlineAt ? ` · 截止 ${formatAppDate(task.deadlineAt)}` : ""}
                     </div>
                   </div>
                   <span className={`shrink-0 rounded-full border-2 px-3 py-1 text-sm font-semibold ${submitted ? "border-ink/20 bg-paper-deep text-ink-soft" : "border-ink bg-butter text-ink shadow-sticker-sm"}`}>
@@ -168,11 +169,16 @@ export default function StudentCheckinsPage() {
                 <div key={record.id} className="flex items-center justify-between gap-3 rounded-xl border-2 border-ink/15 bg-white px-3 py-2">
                   <div className="min-w-0">
                     <div className="font-semibold text-ink">{record.taskTitle}</div>
-                    <div className="text-sm text-ink-faint">{record.submittedAt ? String(record.submittedAt).slice(0, 10) : "-"}</div>
+                    <div className="text-sm text-ink-faint">{record.submittedAt ? formatAppDate(record.submittedAt) : "-"}</div>
                   </div>
                   <div className="shrink-0 text-right">
                     <div className="text-sm text-ink-soft">{STATUS_LABELS[record.status] ?? record.status}</div>
-                    <div className="font-display font-bold text-forest">+{record.rewardPoints}</div>
+                    {/* Points are only awarded for completed/approved records; never show them for pending or rejected ones. */}
+                    {record.status === "COMPLETED" || record.status === "APPROVED" ? (
+                      <div className="font-display font-bold text-forest">+{record.rewardPoints}</div>
+                    ) : (
+                      <div className="font-display font-bold text-ink-faint">—</div>
+                    )}
                   </div>
                 </div>
               ))}

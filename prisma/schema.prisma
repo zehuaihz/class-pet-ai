@@ -527,7 +527,7 @@ model School {
   teachers      TeacherProfile[]
   subscriptions Subscription[]
 
-  @@index([status, createdAt])
+  @@index([status, createdAt(sort: Desc)])
 }
 
 model Subscription {
@@ -546,6 +546,6 @@ model Subscription {
   school        School?        @relation(fields: [schoolId], references: [id], onDelete: SetNull)
   teacherProfile TeacherProfile? @relation(fields: [teacherProfileId], references: [id], onDelete: SetNull)
 
-  @@index([status, createdAt])
+  @@index([status, createdAt(sort: Desc)])
   @@index([schoolId])
 }

@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { useParams } from "next/navigation"
 import { AppShell } from "@/components/layout/AppShell"
 import { RewardItemForm, type RewardItemFormValues } from "@/components/rewards/RewardItemForm"
@@ -106,15 +106,21 @@ export default function RewardsPage() {
     }
   }
 
-  const editingValues: Partial<RewardItemFormValues> | undefined = editing
-    ? {
-        name: editing.name,
-        description: editing.description ?? "",
-        costBadges: editing.costBadges,
-        stock: editing.stock === null ? "" : String(editing.stock),
-        enabled: editing.enabled,
-      }
-    : undefined
+  // Memoised so the form only re-initialises when the edited item changes, not on every
+  // re-render (a failed save used to wipe the teacher's unsaved edits).
+  const editingValues = useMemo<Partial<RewardItemFormValues> | undefined>(
+    () =>
+      editing
+        ? {
+            name: editing.name,
+            description: editing.description ?? "",
+            costBadges: editing.costBadges,
+            stock: editing.stock === null ? "" : String(editing.stock),
+            enabled: editing.enabled,
+          }
+        : undefined,
+    [editing],
+  )
 
   return (
     <AppShell>

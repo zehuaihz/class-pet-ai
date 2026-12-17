@@ -27,16 +27,22 @@ resolve_pg_container() {
 
 PG_CONTAINER="$(resolve_pg_container)"
 
-if [[ -n "${PG_CONTAINER}" ]]; then
+# An explicit connection string wins over container auto-detection: the restore runbook targets
+# an isolated database while the production postgres container is running on the same host.
+if [[ -z "${PG_CONTAINER:-}" && -n "${DATABASE_URL:-}" ]]; then
+  echo "psql: using the explicit DATABASE_URL (host psql)"
+  # Without ON_ERROR_STOP psql skips SQL errors and exits 0, so a failed restore would look successful.
+  gunzip -c "${BACKUP_FILE}" | psql -v ON_ERROR_STOP=1 --single-transaction "${DATABASE_URL}" > /dev/null
+elif [[ -n "${PG_CONTAINER:-}" ]]; then
   echo "psql: using postgres container $(docker inspect -f '{{.Name}}' "${PG_CONTAINER}" 2>/dev/null || echo "${PG_CONTAINER}")"
   gunzip -c "${BACKUP_FILE}" \
     | docker exec -i "${PG_CONTAINER}" \
       sh -c 'exec psql -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-postgres}" "${POSTGRES_DB:-${POSTGRES_USER:-postgres}}"' \
       > /dev/null
 else
-  echo "psql: no postgres container found, falling back to host psql"
+  echo "psql: no explicit target, falling back to host psql"
   DATABASE_URL="${DATABASE_URL:?DATABASE_URL is required (or run with docker running / set PG_CONTAINER)}"
-  gunzip -c "${BACKUP_FILE}" | psql "${DATABASE_URL}" > /dev/null
+  gunzip -c "${BACKUP_FILE}" | psql -v ON_ERROR_STOP=1 --single-transaction "${DATABASE_URL}" > /dev/null
 fi
 
 printf 'restore completed from %s\n' "${BACKUP_FILE}"

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { resolveVisualKey } from "@/server/domain/student-pet-rules"
 
 const SPECIES_EMOJI: Record<string, string> = {
@@ -37,6 +37,12 @@ export function PetVisual({ speciesKey, level, size = "text-6xl" }: { speciesKey
   const [failed, setFailed] = useState(false)
   const scale = Math.min(1.35, 0.95 + level * 0.04)
   const key = resolveVisualKey(speciesKey, level)
+
+  // A new species/level means a new asset: forget the fallback state of the previous one.
+  useEffect(() => {
+    setFailed(false)
+    setExtensionIndex(0)
+  }, [key])
 
   if (failed) {
     return (

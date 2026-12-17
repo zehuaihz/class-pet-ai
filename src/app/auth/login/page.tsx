@@ -8,51 +8,67 @@ import {
 } from "@/lib/last-classroom"
 import { landingPathForRole } from "@/lib/role-landing"
 
+/** Distinct messages so a throttled or unavailable server is not mistaken for bad credentials. */
+function loginErrorMessage(status: number) {
+  if (status === 429) return "登录尝试次数过多，请稍后再试"
+  if (status >= 500) return "服务器繁忙，请稍后重试"
+  return "登录失败，请检查账号"
+}
+
 export default function LoginPage() {
   const [identifier, setIdentifier] = useState("")
   const [password, setPassword] = useState("")
   const [asAdmin, setAsAdmin] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (submitting) return
+    setSubmitting(true)
     setError(null)
 
-    const response = await fetch("/api/v1/auth/login", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        identifier,
-        password,
-        loginType: "password",
-        ...(asAdmin ? { role: "ADMIN" } : {}),
-      }),
-    })
+    try {
+      const response = await fetch("/api/v1/auth/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          identifier,
+          password,
+          loginType: "password",
+          ...(asAdmin ? { role: "ADMIN" } : {}),
+        }),
+      })
 
-    if (!response.ok) {
-      setError("登录失败，请检查账号")
-      return
+      if (!response.ok) {
+        setError(loginErrorMessage(response.status))
+        return
+      }
+
+      const payload = await response.json()
+      const userId: string | undefined = payload?.data?.user?.id
+      const role: string | undefined = payload?.data?.user?.role
+      const lastClassroomId = readLastClassroomId()
+
+      // Only resume the last class when it belonged to the same teacher; another
+      // teacher on a shared browser should land on the dashboard instead.
+      const resumeClassroomId =
+        role === "TEACHER" && userId && lastClassroomId && lastClassroomBelongsToUser(userId)
+          ? lastClassroomId
+          : null
+
+      if (userId) {
+        rememberClassroomUser(userId)
+      }
+
+      window.location.href = resumeClassroomId
+        ? `/classrooms/${resumeClassroomId}/students`
+        : landingPathForRole(role)
+    } catch {
+      setError("登录失败，请稍后重试")
+    } finally {
+      setSubmitting(false)
     }
-
-    const payload = await response.json()
-    const userId: string | undefined = payload?.data?.user?.id
-    const role: string | undefined = payload?.data?.user?.role
-    const lastClassroomId = readLastClassroomId()
-
-    // Only resume the last class when it belonged to the same teacher; another
-    // teacher on a shared browser should land on the dashboard instead.
-    const resumeClassroomId =
-      role === "TEACHER" && userId && lastClassroomId && lastClassroomBelongsToUser(userId)
-        ? lastClassroomId
-        : null
-
-    if (userId) {
-      rememberClassroomUser(userId)
-    }
-
-    window.location.href = resumeClassroomId
-      ? `/classrooms/${resumeClassroomId}/students`
-      : landingPathForRole(role)
   }
 
   return (
@@ -109,7 +125,9 @@ export default function LoginPage() {
             />
           </label>
           {error ? <p className="text-sm font-semibold text-berry">{error}</p> : null}
-          <button className="btn-tangerine w-full !py-2.5 !text-base">登录 →</button>
+          <button className="btn-tangerine w-full !py-2.5 !text-base disabled:opacity-50" disabled={submitting}>
+            {submitting ? "登录中..." : "登录 →"}
+          </button>
         </form>
       </section>
     </main>

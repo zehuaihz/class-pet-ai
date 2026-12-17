@@ -125,7 +125,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const currentClassroomId = useMemo(() => {
     const match = pathname.match(/\/classrooms\/([^/]+)/)
-    if (match?.[1]) return match?.[1]
+    // "/classrooms/new" is the create page, not a classroom scope.
+    if (match?.[1] && match[1] !== "new") return match?.[1]
     // On non-scoped routes (e.g. /dashboard) surface the persisted last class
     // so the switcher reflects the class the teacher is actually working with.
     return resolveLastClassroomId(classrooms)
@@ -145,7 +146,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       ]
     }
     if (role === "parent") return [{ href: "/parent", label: "家长端", icon: "🏡" }]
-    if (!currentClassroomId) return role === "admin" ? [{ href: "/admin", label: "管理后台", icon: "🛠️" }, ...baseNav] : baseNav
+    // /dashboard and /classrooms are teacher-only pages: admins would only land on 无权访问.
+    if (!currentClassroomId) return role === "admin" ? [{ href: "/admin", label: "管理后台", icon: "🛠️" }] : baseNav
 
     const settingsChildren = [
       ...settingsSubNav.map((item) => ({ href: item.href(currentClassroomId), label: item.label })),
@@ -187,6 +189,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [mobileNavOpen])
 
   const canManageClass = role === "teacher" || role === "admin"
+  // The brand link leads to the caller's own home; students/parents cannot open the teacher dashboard
+  // and admins have their own console instead of the teacher dashboard.
+  const homeHref = role === "student" ? "/student" : role === "parent" ? "/parent" : role === "admin" ? "/admin" : "/dashboard"
 
   return (
     <div className="min-h-screen">
@@ -205,7 +210,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               ☰
             </button>
-            <Link href="/dashboard" className="font-display group flex truncate items-center gap-2 text-xl font-bold text-ink sm:text-2xl">
+            <Link href={homeHref} className="font-display group flex truncate items-center gap-2 text-xl font-bold text-ink sm:text-2xl">
               <span aria-hidden="true" className="inline-block transition-transform group-hover:-rotate-12">🐾</span>
               <span className="truncate">{systemName}</span>
             </Link>
@@ -241,7 +246,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             aria-label="移动端导航"
             className={`absolute left-0 top-0 flex h-full w-72 max-w-[80vw] flex-col overflow-y-auto border-r-2 border-ink bg-paper p-4 shadow-sticker-lg transition-transform ${mobileNavOpen ? "translate-x-0" : "-translate-x-full"}`}
           >
-            <Link href="/dashboard" className="font-display mb-4 flex items-center gap-2 text-xl font-bold text-ink">
+            <Link href={homeHref} className="font-display mb-4 flex items-center gap-2 text-xl font-bold text-ink">
               <span aria-hidden="true">🐾</span>
               <span>{systemName}</span>
             </Link>

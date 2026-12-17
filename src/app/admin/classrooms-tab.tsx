@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
+import { formatAppDate } from "@/lib/time"
 import { apiRequest } from "@/lib/api-client"
 
 interface PlatformClassroom {
@@ -90,7 +91,7 @@ export default function ClassroomsTab() {
                   </td>
                   <td className="text-ink-soft">{classroom.schoolId ? (schoolNameById.get(classroom.schoolId) ?? "-") : "-"}</td>
                   <td className="font-bold tabular-nums text-ink">{classroom.studentCount}</td>
-                  <td className="tabular-nums text-ink-soft">{String(classroom.createdAt).slice(0, 10)}</td>
+                  <td className="tabular-nums text-ink-soft">{formatAppDate(classroom.createdAt)}</td>
                 </tr>
               ))}
             </tbody>

@@ -90,7 +90,7 @@ export function BatchFeedModal({ open, classroomId, mode, targetCount, studentId
         </div>
         <div className="mt-6 flex justify-end gap-3">
           <button type="button" className="btn-outline" onClick={onClose}>取消</button>
-          <button type="button" disabled={submitting || !reason.trim()} className="btn-tangerine disabled:opacity-40" onClick={handleSubmit}>
+          <button type="button" disabled={submitting || delta === 0 || !reason.trim()} className="btn-tangerine disabled:opacity-40" onClick={handleSubmit}>
             {submitting ? "提交中..." : "确认"}
           </button>
         </div>

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useParams } from "next/navigation"
 import { AppShell } from "@/components/layout/AppShell"
 import { apiRequest } from "@/lib/api-client"
@@ -32,6 +32,7 @@ export default function StudentsPage() {
   const [groups, setGroups] = useState<Group[]>([])
   const [keyword, setKeyword] = useState("")
   const [groupId, setGroupId] = useState("all")
+  const [saving, setSaving] = useState(false)
   const [form, setForm] = useState<StudentForm>({ name: "", studentNo: "", groupId: "" })
   const [editingId, setEditingId] = useState<string | null>(null)
   const [showForm, setShowForm] = useState(false)
@@ -43,9 +44,12 @@ export default function StudentsPage() {
   const [showImport, setShowImport] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  // Sequence number of the latest roster load; a slow older response must never overwrite a newer one.
+  const loadSeq = useRef(0)
 
   async function loadStudents() {
     if (!classroomId) return
+    const seq = ++loadSeq.current
     setLoading(true)
     setError(null)
     try {
@@ -56,12 +60,14 @@ export default function StudentsPage() {
         apiRequest<{ items: Student[] }>(`/api/v1/classrooms/${classroomId}/students?${query}`),
         apiRequest<{ items: Group[] }>(`/api/v1/classrooms/${classroomId}/groups`),
       ])
+      if (seq !== loadSeq.current) return
       setStudents(studentData.items)
       setGroups(groupData.items)
     } catch {
+      if (seq !== loadSeq.current) return
       setError("加载学生或分组失败")
     } finally {
-      setLoading(false)
+      if (seq === loadSeq.current) setLoading(false)
     }
   }
 
@@ -85,6 +91,8 @@ export default function StudentsPage() {
 
   async function saveStudent(event: React.FormEvent) {
     event.preventDefault()
+    if (saving) return
+    setSaving(true)
     try {
       const url = editingId ? `/api/v1/students/${editingId}` : `/api/v1/classrooms/${classroomId}/students`
       await apiRequest(url, {
@@ -96,6 +104,8 @@ export default function StudentsPage() {
       await loadStudents()
     } catch {
       setError("保存学生失败")
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -227,7 +237,7 @@ export default function StudentsPage() {
             </select>
             <div className="flex justify-end gap-2">
               <button type="button" className="btn-outline" onClick={() => setShowForm(false)}>取消</button>
-              <button className="btn-tangerine">保存</button>
+              <button className="btn-tangerine disabled:opacity-40" disabled={saving}>{saving ? "保存中..." : "保存"}</button>
             </div>
           </form>
         </div>

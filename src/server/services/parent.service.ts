@@ -42,8 +42,10 @@ export async function getChildDetail(parentChildStudentIds: string[], studentId:
       orderBy: { createdAt: "desc" },
       take: RECENT_LIMIT,
     }),
+    // Graduated pets stay visible to parents (the growing pet is preferred when there is one).
     prisma.studentPet.findFirst({
-      where: { studentId, status: PetStatus.GROWING },
+      where: { studentId, status: { in: [PetStatus.GROWING, PetStatus.GRADUATED] } },
+      orderBy: [{ status: "desc" }, { createdAt: "desc" }], // "GROWING" sorts after "GRADUATED"
       select: { name: true, level: true, speciesKey: true },
     }),
   ])

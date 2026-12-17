@@ -14,6 +14,7 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ cl
       classroomName: classroom.name,
       pet: dashboard.pet,
       todayPointCount: dashboard.today.pointCount,
+      todayAwardedPointCount: dashboard.today.awardedPointCount,
       checkinRate: dashboard.today.checkinRate,
       rankings: dashboard.topStudents,
       slogan: "认真完成任务，喂养班级宠物！",

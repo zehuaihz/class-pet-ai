@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server"
+import { boundedString } from "@/server/utils/validation"
 import { PointTransactionSource } from "@prisma/client"
 import { requireTeacher } from "@/server/auth/session"
 import { createBatchPointTransaction } from "@/server/services/point-transaction.service"
@@ -12,9 +13,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ cl
     const body = await request.json()
 
     const delta = Number(body.delta)
-    const reason = String(body.reason ?? "").trim()
-    if (!Number.isFinite(delta) || delta === 0 || !reason) {
-      throw new AppError("VALIDATION_ERROR", "delta (non-zero) and reason required", 422)
+    const reason = boundedString(body.reason, "reason")
+    // Same bounds as the single-entry route: an integer magnitude of at most 1000 per student.
+    if (!Number.isInteger(delta) || delta === 0 || Math.abs(delta) > 1000 || !reason) {
+      throw new AppError("VALIDATION_ERROR", "delta must be a non-zero integer within ±1000, and reason is required", 422)
     }
 
     const result = await createBatchPointTransaction({
@@ -26,7 +28,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ cl
       idempotencyKey: body.idempotencyKey ?? null,
       delta,
       reason,
-      source: body.source && body.source in PointTransactionSource ? body.source : "MANUAL",
+      // Teacher-initiated feeds are always MANUAL; ROLLBACK/CHECKIN/AI are system-only sources.
+      source: PointTransactionSource.MANUAL,
       meta: body.meta,
     })
     return jsonOk(result)

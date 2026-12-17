@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { formatAppClockDate, formatAppClockTime } from "@/lib/time"
 import { useParams } from "next/navigation"
 import { PetVisual } from "@/components/pets/PetVisual"
 
@@ -18,6 +19,7 @@ type ScreenData = {
     graduated: boolean
   }
   todayPointCount: number
+  todayAwardedPointCount: number
   checkinRate: number
   rankings: Array<{ id: string; name: string; totalPoints: number }>
   slogan: string
@@ -96,10 +98,10 @@ export default function ScreenPage() {
           </div>
           <div className="text-center">
             <div className="text-3xl font-bold tabular-nums text-tangerine-deep">
-              {now ? now.toLocaleTimeString("zh-CN", { hour12: false }) : "--:--:--"}
+              {now ? formatAppClockTime(now) : "--:--:--"}
             </div>
             <div className="mt-0.5 text-sm text-ink-faint">
-              {now ? now.toLocaleDateString("zh-CN", { year: "numeric", month: "long", day: "numeric", weekday: "long" }) : ""}
+              {now ? formatAppClockDate(now) : ""}
             </div>
           </div>
           {fullScreen ? (
@@ -170,7 +172,7 @@ export default function ScreenPage() {
             {/* 数据带 */}
             <section className="grid grid-cols-3 gap-4">
               {[
-                { label: "今日加分", value: screen ? `${screen.todayPointCount}` : "--", icon: "✨" },
+                { label: "今日加分", value: screen ? `${screen.todayAwardedPointCount}` : "--", icon: "✨" },
                 { label: "打卡率", value: screen ? `${Math.round(screen.checkinRate * 100)}%` : "--", icon: "📅" },
                 { label: "成长中宠物", value: screen ? `${screen.pet.totalPets} 只` : "--", icon: "🐾" },
               ].map((card) => (

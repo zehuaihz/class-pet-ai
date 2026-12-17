@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server"
+import { boundedString } from "@/server/utils/validation"
 import { PointTransactionSource } from "@prisma/client"
 import { requireTeacher } from "@/server/auth/session"
 import { createPointTransaction } from "@/server/services/point-transaction.service"
@@ -11,10 +12,10 @@ export async function POST(request: NextRequest) {
     const body = await request.json()
     const classroomId = String(body.classroomId ?? "")
     const delta = Number(body.delta)
-    const reason = String(body.reason ?? "").trim()
+    const reason = boundedString(body.reason, "reason")
 
-    if (!classroomId || !Number.isInteger(delta) || !reason || Math.abs(delta) > 1000) {
-      throw new AppError("VALIDATION_ERROR", "classroomId, integer delta within range, and reason required", 422)
+    if (!classroomId || !Number.isInteger(delta) || delta === 0 || !reason || Math.abs(delta) > 1000) {
+      throw new AppError("VALIDATION_ERROR", "classroomId, non-zero integer delta within range, and reason required", 422)
     }
 
     const result = await createPointTransaction({
@@ -26,7 +27,8 @@ export async function POST(request: NextRequest) {
       idempotencyKey: body.idempotencyKey ?? null,
       delta,
       reason,
-      source: body.source && body.source in PointTransactionSource ? body.source : "MANUAL",
+      // Teacher-initiated entries are always MANUAL; ROLLBACK/CHECKIN/AI are system-only sources.
+      source: PointTransactionSource.MANUAL,
       meta: body.meta,
     })
 

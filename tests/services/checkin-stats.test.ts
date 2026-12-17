@@ -37,15 +37,16 @@ describe("check-in statistics", () => {
   it("returns one status breakdown shared by task and dashboard consumers", async () => {
     const stats = await getCheckinTaskStats("teacher_1", "task_1")
 
+    // Teacher-approved check-ins count as completed; approvedCount is the approved subset of it.
     expect(stats).toEqual({
       taskId: "task_1",
       totalStudents: 5,
-      completedCount: 3,
+      completedCount: 5,
       approvedCount: 2,
       pendingCount: 1,
       rejectedCount: 1,
       missedCount: 2,
-      completionRate: 3 / 5,
+      completionRate: 1,
     })
   })
 

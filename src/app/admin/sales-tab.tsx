@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
+import { formatAppDate } from "@/lib/time"
 import { apiRequest } from "@/lib/api-client"
 
 interface SubscriptionOrder {
@@ -196,7 +197,7 @@ export default function SalesTab() {
                       {STATUSES.find((status) => status.value === order.status)?.label ?? order.status}
                     </span>
                   </td>
-                  <td className="tabular-nums text-ink-soft">{order.expiresAt ? String(order.expiresAt).slice(0, 10) : "-"}</td>
+                  <td className="tabular-nums text-ink-soft">{order.expiresAt ? formatAppDate(order.expiresAt) : "-"}</td>
                   <td className="text-ink-soft">{order.note ?? "-"}</td>
                 </tr>
               ))}

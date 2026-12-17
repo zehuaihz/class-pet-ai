@@ -6,6 +6,9 @@ TIMESTAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "${BACKUP_DIR}"
 
 FILE="${BACKUP_DIR}/class-pet-ai-${TIMESTAMP}.sql.gz"
+# Write to a temporary name first so a failed pg_dump never leaves a truncated archive behind.
+TMP_FILE="${FILE}.part"
+trap 'rm -f "${TMP_FILE}"' EXIT
 
 # Resolve where pg_dump runs:
 #   1. explicit PG_CONTAINER (container id or name)
@@ -36,12 +39,14 @@ if [[ -n "${PG_CONTAINER}" ]]; then
   # Local socket inside the container is trusted auth, no password needed.
   docker exec "${PG_CONTAINER}" \
     sh -c 'exec pg_dump -U "${POSTGRES_USER:-postgres}" "${POSTGRES_DB:-${POSTGRES_USER:-postgres}}"' \
-    | gzip > "${FILE}"
+    | gzip > "${TMP_FILE}"
 else
   echo "pg_dump: no postgres container found, falling back to host pg_dump"
   DATABASE_URL="${DATABASE_URL:?DATABASE_URL is required (or run with docker running / set PG_CONTAINER)}"
-  pg_dump "${DATABASE_URL}" | gzip > "${FILE}"
+  pg_dump "${DATABASE_URL}" | gzip > "${TMP_FILE}"
 fi
 
+mv "${TMP_FILE}" "${FILE}"
+trap - EXIT
 gzip -t "${FILE}"
 printf 'backup written to %s (%s)\n' "${FILE}" "$(du -h "${FILE}" | cut -f1)"

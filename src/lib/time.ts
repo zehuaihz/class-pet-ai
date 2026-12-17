@@ -69,6 +69,37 @@ export function formatAppDateTime(value: string | number | Date): string {
   return `${year}-${month}-${day} ${hour}:${minute}`
 }
 
+/** Calendar date (YYYY-MM-DD) of `value` in the app timezone (never slice a UTC ISO string). */
+export function formatAppDate(value: string | number | Date): string {
+  const { year, month, day } = getDateParts(new Date(value))
+  return `${year}-${month}-${day}`
+}
+
+const clockTimeFormatter = new Intl.DateTimeFormat("zh-CN", {
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+  timeZone: APP_TIME_ZONE,
+})
+
+const clockDateFormatter = new Intl.DateTimeFormat("zh-CN", {
+  year: "numeric",
+  month: "long",
+  day: "numeric",
+  weekday: "long",
+  timeZone: APP_TIME_ZONE,
+})
+
+/** Live clock formatters for the class screen, pinned to the app timezone rather than the browser's. */
+export function formatAppClockTime(value: Date): string {
+  return clockTimeFormatter.format(value)
+}
+
+export function formatAppClockDate(value: Date): string {
+  return clockDateFormatter.format(value)
+}
+
 export function startOfAppDay(value: string | number | Date = new Date()): Date {
   const { year, month, day } = getDateParts(new Date(value))
   return new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)) - APP_TIME_ZONE_OFFSET_MINUTES * 60_000)

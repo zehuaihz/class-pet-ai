@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server"
+import { boundedOptionalString, boundedString } from "@/server/utils/validation"
 import { requireTeacher } from "@/server/auth/session"
 import { prisma } from "@/server/db/prisma"
 import { assertTeacherOwnsClassroom } from "@/server/services/classroom.service"
@@ -20,7 +21,18 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ r
     const body = await request.json()
     const pointDelta = body.pointDelta === undefined ? undefined : Number(body.pointDelta)
     if (pointDelta !== undefined && !Number.isInteger(pointDelta)) throw new AppError("VALIDATION_ERROR", "pointDelta must be integer", 422)
-    return jsonOk(await prisma.pointRule.update({ where: { id: rule.id }, data: { name: body.name === undefined ? undefined : String(body.name).trim(), category: body.category, pointDelta, enabled: body.enabled } }))
+    if (body.enabled !== undefined && typeof body.enabled !== "boolean") throw new AppError("VALIDATION_ERROR", "enabled must be a boolean", 422)
+    return jsonOk(
+      await prisma.pointRule.update({
+        where: { id: rule.id },
+        data: {
+          name: body.name === undefined ? undefined : boundedString(body.name, "name"),
+          category: boundedOptionalString(body.category, "category"),
+          pointDelta,
+          enabled: body.enabled,
+        },
+      }),
+    )
   } catch (error) {
     return jsonError(error)
   }
